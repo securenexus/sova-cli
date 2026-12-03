@@ -4,6 +4,41 @@
 
 import type { SecuritySignal, ISignalDetector } from '../types.js';
 import { createSignal } from '../types.js';
+
+/** Maven Central hostnames, matched exactly (never by substring — CodeQL js/incomplete-url-substring-sanitization). */
+const MAVEN_CENTRAL_HOSTS = new Set(['repo.maven.apache.org', 'repo1.maven.org', 'central.maven.org']);
+
+/** True only when `url` parses and its hostname is a Maven Central host. Unparseable (e.g. `${prop}`) counts as non-central. */
+function isMavenCentral(url: string): boolean {
+  try {
+    return MAVEN_CENTRAL_HOSTS.has(new URL(url.trim()).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `<repository>` blocks and their `<url>`, found with indexOf rather than a lazy
+ * `[\s\S]*?` regex, which went quadratic on unclosed or repeated tags.
+ */
+function* pomRepositories(content: string): Generator<{ url: string; block: string }> {
+  const OPEN = '<repository>', CLOSE = '</repository>', URL_OPEN = '<url>', URL_CLOSE = '</url>';
+  let from = 0;
+  for (;;) {
+    const start = content.indexOf(OPEN, from);
+    if (start === -1) return;
+    const end = content.indexOf(CLOSE, start + OPEN.length);
+    if (end === -1) return;
+    from = end + CLOSE.length;
+    const block = content.slice(start, from);
+    const u = block.indexOf(URL_OPEN);
+    if (u === -1) continue;
+    const ue = block.indexOf(URL_CLOSE, u + URL_OPEN.length);
+    if (ue === -1) continue;
+    const url = block.slice(u + URL_OPEN.length, ue);
+    if (url.trim()) yield { url: url.trim(), block };
+  }
+}
 import { detectObfuscationInScript } from './base-signals.js';
 
 export class JavaSignals implements ISignalDetector {
@@ -38,14 +73,11 @@ export class JavaSignals implements ISignalDetector {
     }
 
     // High: non-central repository
-    const repoPattern = /<repository>\s*[\s\S]*?<url>([^<]+)<\/url>[\s\S]*?<\/repository>/g;
-    let match;
-    while ((match = repoPattern.exec(content)) !== null) {
-      const url = match[1];
-      if (!url.includes('repo.maven.apache.org') && !url.includes('central.maven.org') && !url.includes('repo1.maven.org')) {
+    for (const repo of pomRepositories(content)) {
+      if (!isMavenCentral(repo.url)) {
         signals.push(createSignal(file, this.language, 'dependency-confusion', 'non-central-repo',
-          `POM declares non-central repository: ${url}`,
-          'high', match[0].substring(0, 200)));
+          `POM declares non-central repository: ${repo.url}`,
+          'high', repo.block.substring(0, 200)));
       }
     }
 

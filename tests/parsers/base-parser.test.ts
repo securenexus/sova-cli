@@ -45,6 +45,14 @@ describe('BaseParser', () => {
     });
     it('returns empty for empty input', () => {
       expect(parser.normalizeVersion('')).toBe('');
+    });    it('collapses multiple trailing wildcards', () => {
+      expect(parser.normalizeVersion('1.2.**')).toBe('1.2.0');
+    });
+    it('stays fast on a long run of stars with a non-star inside', () => {
+      const v = '*'.repeat(50_000) + 'b' + '*';
+      const t = performance.now();
+      parser.normalizeVersion(v);
+      expect(performance.now() - t).toBeLessThan(200);
     });
   });
 

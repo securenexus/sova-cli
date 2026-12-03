@@ -47,7 +47,10 @@ export abstract class BaseParser implements IParser {
     v = v.replace(/x/gi, '0');
 
     if (v.endsWith('*')) {
-      v = v.replace(/\*+$/, '') + '0';
+      // Manual trim: /\*+$/ backtracks quadratically on long runs of '*' (CodeQL js/polynomial-redos).
+      let end = v.length;
+      while (end > 0 && v.charCodeAt(end - 1) === 42 /* '*' */) end--;
+      v = v.slice(0, end) + '0';
     }
 
     // Detect git commit hashes (hex-only, no dots, 7-40 chars)

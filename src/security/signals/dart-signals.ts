@@ -21,8 +21,9 @@ export class DartSignals implements ISignalDetector {
         'medium', lines.find(l => /^executables\s*:/.test(l))?.trim()));
     }
 
-    // High: git dependencies bypass pub.dev integrity checks
-    const gitDepPattern = /^\s+git\s*:/gm;
+    // High: git dependencies bypass pub.dev integrity checks.
+    // [ \t] not \s: with /m, \s+ spans newlines and backtracks quadratically on blank-line runs.
+    const gitDepPattern = /^[ \t]+git[ \t]*:/gm;
     let match: RegExpExecArray | null;
     while ((match = gitDepPattern.exec(content)) !== null) {
       const context = content.substring(Math.max(0, match.index - 60), match.index + match[0].length + 60);
@@ -32,7 +33,7 @@ export class DartSignals implements ISignalDetector {
     }
 
     // Medium: path dependencies can reference arbitrary local code
-    const pathDepPattern = /^\s+path\s*:/gm;
+    const pathDepPattern = /^[ \t]+path[ \t]*:/gm;
     while ((match = pathDepPattern.exec(content)) !== null) {
       const context = content.substring(Math.max(0, match.index - 60), match.index + match[0].length + 60);
       signals.push(createSignal(filePath, this.language, 'dependency-confusion', 'path-dependency',
