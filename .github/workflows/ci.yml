@@ -13,8 +13,12 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        node-version: [18, 20, 22]
+        # The CLI supports Node >= 18 (package.json engines). The test runner
+        # (vitest 5) needs Node >= 22.12, so 18 and 20 build the CLI and run an
+        # end-to-end runtime smoke test instead of the unit suite.
+        node-version: [18, 20, 22, 24]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,16 +31,23 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
 
-      - run: npm ci
+      - name: Install
+        # Older runtimes only need TypeScript; skip install scripts of dev tools
+        # that no longer support them.
+        run: npm ci ${{ matrix.node-version < 22 && '--ignore-scripts' || '' }}
 
       - name: Lint (type-check)
         run: npm run lint
 
       - name: Test with coverage
+        if: matrix.node-version >= 22
         run: npm run test -- --coverage
 
       - name: Build
         run: npm run build
+
+      - name: Runtime smoke test
+        run: bash scripts/runtime-smoke.sh
 
   dogfood:
     runs-on: ubuntu-latest
