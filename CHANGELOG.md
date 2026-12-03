@@ -7,27 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- XML manifests (`pom.xml`, `*.csproj`, `packages.config`, `*.nuspec`) keep versions exactly as
-  written. The previous XML library coerced numeric-looking values, so `<version>2.0</version>`
-  was reported as `2` and `1.10` as `1.1`. Entities such as `&amp;` and numeric character
-  references are now decoded.
-
-### Changed
-
-- Dropped the `commander` dependency in favour of a small built-in argument parser
-  (`commander` 13+ is ESM-only and cannot load in this CommonJS package). Help text,
-  error messages and exit codes are unchanged.
-- `sova scan <path>` is accepted as shorthand for `sova scan --path <path>`. Previously the
-  positional was silently ignored and the current directory was scanned instead. Passing
-  both forms is an error.
-- `--max-depth` must be a non-negative integer and `--signal-level` one of
-  `critical|high|medium|low|info`; invalid values now fail fast instead of being ignored.
-- Replaced `fast-xml-parser` with a small built-in XML reader: DTDs are never processed (no XXE
-  or entity expansion), output objects have no prototype, and parsing is a single linear pass
-  with depth and size limits. Removes two runtime packages and clears its open advisories.
-
 ## 1.2.0 — 2026-12-03
 
 ### Security
@@ -44,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Parser registry lookups ignore inherited properties, so a language named `constructor`
   or `toString` can no longer resolve to a bogus parser.
 
+### Fixed
+
+- XML manifests (`pom.xml`, `*.csproj`, `packages.config`, `*.nuspec`) keep versions exactly as
+  written. The previous XML library coerced numeric-looking values, so `<version>2.0</version>`
+  was reported as `2` and `1.10` as `1.1`. Entities such as `&amp;` and numeric character
+  references are now decoded.
+
 ### Detection improvements
 
 - `piped-remote-exec` now covers YAML folded blocks (`run: >`), shell `\` continuations
@@ -59,10 +45,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - After a scan the CLI points to the allClear app at https://app.securenexus.io
   (SOVA → New scan) to upload the manifest.
+- Dropped the `commander` dependency in favour of a small built-in argument parser
+  (`commander` 13+ is ESM-only and cannot load in this CommonJS package). Help text,
+  error messages and exit codes are unchanged.
+- `sova scan <path>` is accepted as shorthand for `sova scan --path <path>`. Previously the
+  positional was silently ignored and the current directory was scanned instead. Passing
+  both forms is an error.
+- `--max-depth` must be a non-negative integer and `--signal-level` one of
+  `critical|high|medium|low|info`; invalid values now fail fast instead of being ignored.
+- Replaced `fast-xml-parser` with a small built-in XML reader: DTDs are never processed (no XXE
+  or entity expansion), output objects have no prototype, and parsing is a single linear pass
+  with depth and size limits. Removes two runtime packages and clears its open advisories.
 
 ### Infrastructure
 
-- Releases publish through npm trusted publishing (OIDC) with provenance.
+- Runtime dependencies cut from four packages (plus one transitive) to two: `@iarna/toml` and
+  `yaml`. `npm audit` reports no vulnerabilities.
+- Releases are published from GitHub Actions with npm provenance; CI runs the full suite on
+  Node 22/24 and an end-to-end runtime smoke test on Node 18/20.
 
 ## 1.1.0 — 2026-05-11
 
