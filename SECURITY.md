@@ -11,7 +11,13 @@
 
 **Do not open a public issue for security vulnerabilities.**
 
-Email security@securenexus.ai with:
+Report privately through GitHub:
+[**Report a vulnerability**](https://github.com/securenexus/sova-cli/security/advisories/new)
+(Security tab → Advisories → Report a vulnerability). This keeps the report,
+discussion and fix in one private advisory and lets us credit you and request a
+CVE.
+
+If you cannot use GitHub, email security@securenexus.ai instead. Either way, include:
 
 1. Description of the vulnerability
 2. Steps to reproduce
@@ -31,3 +37,15 @@ concerns include but are not limited to:
 - Regular expression denial of service (ReDoS)
 - Sensitive data leakage in generated manifests
 - Supply chain vulnerabilities in SOVA's own dependencies
+
+## Verifying releases
+
+Releases are published from GitHub Actions with npm provenance. To check that
+an installed version was built from this repository:
+
+```bash
+npm audit signatures
+```
+
+and see the "Provenance" section on the package page at
+https://www.npmjs.com/package/@securenexus/sova.
