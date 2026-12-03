@@ -1,0 +1,7 @@
+name: SOVA CodeQL config
+
+# Test fixtures are deliberately "bad" inputs for the parsers and signal
+# detectors (CDN scripts without SRI, insecure manifests, ...). They are never
+# executed or served, so analysing them only produces false positives.
+paths-ignore:
+  - tests/fixtures
