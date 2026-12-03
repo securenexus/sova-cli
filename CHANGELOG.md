@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Dropped the `commander` dependency in favour of a small built-in argument parser
+  (`commander` 13+ is ESM-only and cannot load in this CommonJS package). Help text,
+  error messages and exit codes are unchanged.
+- `sova scan <path>` is accepted as shorthand for `sova scan --path <path>`. Previously the
+  positional was silently ignored and the current directory was scanned instead. Passing
+  both forms is an error.
+- `--max-depth` must be a non-negative integer and `--signal-level` one of
+  `critical|high|medium|low|info`; invalid values now fail fast instead of being ignored.
 - Replaced `fast-xml-parser` with a small built-in XML reader: DTDs are never processed (no XXE
   or entity expansion), output objects have no prototype, and parsing is a single linear pass
   with depth and size limits. Removes two runtime packages and clears its open advisories.
