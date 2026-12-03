@@ -60,3 +60,48 @@ describe('DartSignals', () => {
     expect(signals[0].language).toBe('dart');
   });
 });
+
+// Line-scanner rewrite and ReDoS fixes (CodeQL js/redos, js/polynomial-redos).
+describe('regression: scanner rewrite', () => {
+  const detector = new DartSignals();
+  const PUB = '/project/pubspec.yaml';
+
+  const count = (content: string, type: string) =>
+    detector.detect(PUB, content).filter(s => s.type === type).length;
+
+  describe('DartSignals', () => {
+    it('ignores non-pubspec files', () => {
+      expect(detector.detect('/project/other.yaml', 'executables:\n')).toEqual([]);
+    });
+
+    it('flags executables section', () => {
+      expect(count('name: a\nexecutables:\n  a: main\n', 'executables')).toBe(1);
+    });
+
+    it('flags each indented git dependency', () => {
+      const pub = [
+        'dependencies:',
+        '  a:',
+        '    git: https://x.io/a.git',
+        '  b:',
+        '    git:',
+        '      url: https://x.io/b.git',
+      ].join('\n');
+      expect(count(pub, 'git-dependency')).toBe(2);
+    });
+
+    it('flags indented path dependency', () => {
+      expect(count('dependencies:\n  a:\n    path: ../a\n', 'path-dependency')).toBe(1);
+    });
+
+    it('does not treat a top-level key after blank lines as an indented dependency', () => {
+      // `^\s+` used to span the blank lines and match the unindented key
+      expect(count('name: a\n\n\ngit: x\n', 'git-dependency')).toBe(0);
+      expect(count('name: a\n\n\npath: x\n', 'path-dependency')).toBe(0);
+    });
+
+    it('handles tab indentation and CRLF', () => {
+      expect(count('dependencies:\r\n\ta:\r\n\t\tgit: x\r\n', 'git-dependency')).toBe(1);
+    });
+  });
+});
