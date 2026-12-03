@@ -1,0 +1,7 @@
+# This directory is a test fixture, not a shipped dependency set. Its
+# manifests pin known-vulnerable versions on purpose so the scanner has
+# something to find. Tell OSV-Scanner (and OpenSSF Scorecard, which uses it)
+# to skip every package declared here.
+[[PackageOverrides]]
+ignore = true
+reason = "Intentionally vulnerable test fixture; never installed or shipped."
