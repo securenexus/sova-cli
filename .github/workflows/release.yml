@@ -60,12 +60,17 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # No NPM_TOKEN: npm exchanges the workflow's OIDC token for a short-lived
-      # publish credential. Requires a trusted publisher configured on npmjs.com
-      # for this repository and workflow file. Provenance is attached automatically.
-      - name: Publish to npm (trusted publishing)
+      # Authentication, in order of preference:
+      #  1. npm trusted publishing (OIDC): no stored secret; configure a trusted
+      #     publisher on npmjs.com for this repository and release.yml.
+      #  2. NPM_TOKEN repository secret (a granular, publish-only automation
+      #     token), used when no trusted publisher is configured.
+      # Provenance is attached either way (id-token: write).
+      - name: Publish to npm
         if: steps.published.outputs.skip == 'false'
-        run: npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public --provenance
 
       - name: Create GitHub Release
         env:
