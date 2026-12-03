@@ -1,6 +1,6 @@
 {
   "name": "@securenexus/sova",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "SOVA - Supply Chain Orchestration & Visualization Assistant. Extract dependency information from any project for SBOM generation.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

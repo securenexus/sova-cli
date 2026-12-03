@@ -5,6 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## 1.2.0 — 2026-12-03
+
+### Security
+
+- Signal detectors no longer hang on crafted or simply large files. The GitHub Actions
+  detector backtracked exponentially on long `run: |` blocks (an ordinary workflow could
+  stall a scan indefinitely); the Docker, Dart and version-normalisation paths had
+  quadratic regexes. All are now linear and guarded by a ReDoS regression sweep
+  (CodeQL `js/redos`, `js/polynomial-redos`).
+- Maven repositories are matched against Maven Central by exact hostname. A URL such as
+  `https://evil.example/repo.maven.apache.org/` previously passed as Central and hid the
+  `non-central-repo` dependency-confusion signal
+  (CodeQL `js/incomplete-url-substring-sanitization`).
+- Parser registry lookups ignore inherited properties, so a language named `constructor`
+  or `toString` can no longer resolve to a bogus parser.
+
+### Detection improvements
+
+- `piped-remote-exec` now covers YAML folded blocks (`run: >`), shell `\` continuations
+  in workflows and Dockerfiles, lowercase `run` instructions and `| sudo bash`; it no
+  longer flags `curl … | sha256sum` or commented-out `# RUN` lines.
+- Docker signals now run on `*.dockerfile` and `compose.yml` / `compose.yaml`, matching
+  file discovery.
+- A `<url>` outside a `<repository>` block (for example in `<scm>`) is no longer reported
+  as a repository.
+- Dart `git:` / `path:` signals no longer fire on unindented keys that follow blank lines.
+
+### Changed
+
+- After a scan the CLI points to the allClear app at https://app.securenexus.io
+  (SOVA → New scan) to upload the manifest.
+
+### Infrastructure
+
+- Releases publish through npm trusted publishing (OIDC) with provenance.
+
 ## 1.1.0 — 2026-05-11
 
 ### Breaking changes — manifest schema v2.0
@@ -36,7 +74,7 @@ For backend integrators: branch on `manifest.manifestSchema`. Absent or any valu
 
 For CLI consumers parsing `applications` JSON directly: each entry is now an object `{name, version, scope, rawScope?, purl?, key}` — not a `name_:_version` string. Use `entry.key` to recover the legacy string format if needed.
 
-## [Unreleased]
+## 1.0.0
 
 ### Added
 - Initial open-source release

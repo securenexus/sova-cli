@@ -15,6 +15,10 @@ import { scanProject } from './index.js';
 import { SOVA_VERSION } from './utils/version.js';
 import { theme, ok, fail } from './cli/theme.js';
 
+/** The allClear app, where users upload the manifest (SOVA → New scan). */
+const APP_URL = 'https://app.securenexus.io';
+const APP_HOST = new URL(APP_URL).host;
+
 // ── Brand banner ──────────────────────────────────────────────────
 
 function printBanner(): void {
@@ -31,7 +35,7 @@ function printBanner(): void {
   console.log(`   ${theme.bold(theme.brand('╚══════╝'))}  ${theme.bold(theme.brand('╚═════╝'))}   ${theme.bold(theme.brand('╚═══╝'))}  ${theme.bold(theme.brand('╚═╝  ╚═╝'))}`);
   console.log('');
   console.log(`   ${theme.bold('Supply Chain Orchestration & Visualization Assistant')}`);
-  console.log(`   ${theme.muted('by')} ${theme.bold(theme.brand('SecureNexus'))} ${theme.muted('|')} ${theme.muted('v' + SOVA_VERSION)} ${theme.muted('|')} ${theme.muted('securenexus.ai')}`);
+  console.log(`   ${theme.muted('by')} ${theme.bold(theme.brand('SecureNexus'))} ${theme.muted('|')} ${theme.muted('v' + SOVA_VERSION)} ${theme.muted('|')} ${theme.muted(APP_HOST)}`);
   console.log('');
   console.log(line);
   console.log('');
@@ -311,10 +315,10 @@ async function executeScan(config: ScanConfig): Promise<void> {
     console.log(theme.brand('  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'));
     console.log('');
     console.log(`  ${theme.bold('Next Step:')}`);
-    console.log(`  Upload the manifest file at`);
-    console.log(`  ${theme.bold(theme.brand('https://www.securenexus.ai/'))} to generate your SBOM.`);
+    console.log(`  Upload the manifest in the allClear app (${theme.bold('SOVA → New scan')}) at`);
+    console.log(`  ${theme.bold(theme.brand(APP_URL))} to generate your SBOM.`);
     console.log('');
-    console.log(`  ${theme.muted('Powered by')} ${theme.bold('SecureNexus SOVA')} ${theme.muted('| securenexus.ai')}`);
+    console.log(`  ${theme.muted('Powered by')} ${theme.bold('SecureNexus SOVA')} ${theme.muted('| ' + APP_HOST)}`);
     console.log('');
 
   } catch (err) {
