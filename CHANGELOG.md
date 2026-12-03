@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Dropped the `commander` dependency in favour of a small built-in argument parser
+  (`commander` 13+ is ESM-only and cannot load in this CommonJS package). Help text,
+  error messages and exit codes are unchanged.
+- `sova scan <path>` is accepted as shorthand for `sova scan --path <path>`. Previously the
+  positional was silently ignored and the current directory was scanned instead. Passing
+  both forms is an error.
+- `--max-depth` must be a non-negative integer and `--signal-level` one of
+  `critical|high|medium|low|info`; invalid values now fail fast instead of being ignored.
+
 ## 1.2.0 — 2026-12-03
 
 ### Security
