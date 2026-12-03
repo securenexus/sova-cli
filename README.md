@@ -3,6 +3,11 @@
 **Supply Chain Orchestration & Visualization Assistant**
 by [SecureNexus](https://www.securenexus.ai/)
 
+[![CI](https://github.com/securenexus/sova-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/securenexus/sova-cli/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/securenexus/sova-cli/actions/workflows/codeql.yml/badge.svg)](https://github.com/securenexus/sova-cli/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/securenexus/sova-cli/badge)](https://scorecard.dev/viewer/?uri=github.com/securenexus/sova-cli)
+[![npm](https://img.shields.io/npm/v/@securenexus/sova)](https://www.npmjs.com/package/@securenexus/sova)
+
 > Extract dependency information from any project for SBOM generation.
 > Supports 27 languages. Detects supply chain security signals.
 
