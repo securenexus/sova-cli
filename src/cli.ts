@@ -6,7 +6,6 @@
  * Run `sova` for interactive mode, or `sova scan --path /dir` for direct mode.
  */
 
-import { Command } from 'commander';
 import { resolve, relative, basename, join } from 'node:path';
 import { writeFileSync, existsSync, statSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -14,6 +13,7 @@ import { homedir } from 'node:os';
 import { scanProject } from './index.js';
 import { SOVA_VERSION } from './utils/version.js';
 import { theme, ok, fail } from './cli/theme.js';
+import { CliUsageError, parseProgram, type CommandSpec, type OptionValues, type ProgramSpec } from './cli/args.js';
 
 /** The allClear app, where users upload the manifest (SOVA → New scan). */
 const APP_URL = 'https://app.securenexus.io';
@@ -378,140 +378,184 @@ function getLanguageIcon(lang: string): string {
 
 // ── CLI program ───────────────────────────────────────────────────
 
-const program = new Command();
+const SIGNAL_LEVELS = ['critical', 'high', 'medium', 'low', 'info'] as const;
+type SignalLevel = typeof SIGNAL_LEVELS[number];
 
-program
-  .name('sova')
-  .description('SecureNexus SOVA - Supply Chain Orchestration & Visualization Assistant')
-  .version(SOVA_VERSION, '-V, --version', 'Show SOVA version');
+const scanCommand: CommandSpec = {
+  name: 'scan',
+  description: 'Scan a project for dependencies (non-interactive)',
+  args: [{ name: 'path', description: 'Project root directory (same as --path)', optional: true }],
+  options: [
+    { flags: '-p, --path <dir>', description: 'Project root directory (default: current directory)' },
+    { flags: '--project <slug>', description: 'Optional project slug to tag this scan with' },
+    { flags: '-o, --output <file>', description: 'Output manifest file', default: 'sova-manifest.json' },
+    { flags: '-l, --languages <langs>', description: 'Comma-separated language filter' },
+    { flags: '--include-dev', description: 'Include dev dependencies', default: true },
+    { flags: '--no-include-dev', description: 'Exclude dev dependencies' },
+    { flags: '--include-peer', description: 'Include peer dependencies', default: true },
+    { flags: '--no-include-peer', description: 'Exclude peer dependencies' },
+    { flags: '--include-optional', description: 'Include optional dependencies', default: true },
+    { flags: '--no-include-optional', description: 'Exclude optional dependencies' },
+    { flags: '-v, --verbose', description: 'Verbose output', default: false },
+    { flags: '--max-depth <n>', description: 'Max directory depth', default: '10' },
+    { flags: '-q, --quiet', description: 'Minimal output (no banner)', default: false },
+    { flags: '--include-signal-content', description: 'Include file content snippets in security signals', default: false },
+    { flags: '--strip-paths', description: 'Replace absolute project path with "." in manifest', default: false },
+    { flags: '--signal-level <level>', description: 'Minimum signal severity', default: 'low', choices: SIGNAL_LEVELS },
+    { flags: '--force', description: 'Bypass all scan size limits', default: false },
+    { flags: '--no-sign', description: 'Skip manifest signing' },
+  ],
+};
 
-// Direct scan command (non-interactive)
-program
-  .command('scan')
-  .description('Scan a project for dependencies (non-interactive)')
-  .option('-p, --path <dir>', 'Project root directory', '.')
-  .option('--project <slug>', 'Optional project slug to tag this scan with')
-  .option('-o, --output <file>', 'Output manifest file', 'sova-manifest.json')
-  .option('-l, --languages <langs>', 'Comma-separated language filter')
-  .option('--include-dev', 'Include dev dependencies', true)
-  .option('--no-include-dev', 'Exclude dev dependencies')
-  .option('--include-peer', 'Include peer dependencies', true)
-  .option('--no-include-peer', 'Exclude peer dependencies')
-  .option('--include-optional', 'Include optional dependencies', true)
-  .option('--no-include-optional', 'Exclude optional dependencies')
-  .option('-v, --verbose', 'Verbose output', false)
-  .option('--max-depth <n>', 'Max directory depth', '10')
-  .option('-q, --quiet', 'Minimal output (no banner)', false)
-  .option('--include-signal-content', 'Include file content snippets in security signals', false)
-  .option('--strip-paths', 'Replace absolute project path with "." in manifest', false)
-  .option('--signal-level <level>', 'Minimum signal severity (critical|high|medium|low|info)', 'low')
-  .option('--force', 'Bypass all scan size limits', false)
-  .option('--no-sign', 'Skip manifest signing')
-  .action(async (opts) => {
-    const projectPath = resolve(opts.path);
+const signCommand: CommandSpec = {
+  name: 'sign',
+  description: 'Sign an existing SOVA manifest file',
+  args: [{ name: 'manifest', description: 'Path to sova-manifest.json' }],
+  options: [{ flags: '--key-path <dir>', description: 'Custom key directory' }],
+};
 
-    if (!existsSync(projectPath)) {
-      console.error(`${theme.error('Error:')} Directory not found: ${projectPath}`);
-      process.exit(1);
-    }
+const verifyCommand: CommandSpec = {
+  name: 'verify',
+  description: 'Verify the signature of a SOVA manifest',
+  args: [{ name: 'manifest', description: 'Path to sova-manifest.json' }],
+  options: [],
+};
 
-    if (!opts.quiet) {
-      printBanner();
-    }
+const program: ProgramSpec = {
+  name: 'sova',
+  description: 'SecureNexus SOVA - Supply Chain Orchestration & Visualization Assistant',
+  version: SOVA_VERSION,
+  commands: [scanCommand, signCommand, verifyCommand],
+};
 
-    const languages = opts.languages
-      ? opts.languages.split(',').map((l: string) => l.trim())
-      : undefined;
+const str = (v: OptionValues[string]): string | undefined => (typeof v === 'string' ? v : undefined);
 
-    await executeScan({
-      path: projectPath,
-      output: resolve(opts.output),
-      languages,
-      includeDev: opts.includeDev,
-      includePeer: opts.includePeer,
-      includeOptional: opts.includeOptional,
-      verbose: opts.verbose,
-      maxDepth: parseInt(opts.maxDepth, 10),
-      includeSignalContent: opts.includeSignalContent,
-      stripPaths: opts.stripPaths,
-      signalLevel: opts.signalLevel as 'critical' | 'high' | 'medium' | 'low' | 'info' | undefined,
-      force: opts.force,
-      noSign: !opts.sign,
-    });
-  });
+/** Non-interactive scan. */
+async function runScan(positionalPath: string | undefined, opts: OptionValues): Promise<void> {
+  const flagPath = str(opts.path);
+  if (positionalPath !== undefined && flagPath !== undefined) {
+    throw new CliUsageError(`project path given twice ('${positionalPath}' and --path '${flagPath}'); use one.`);
+  }
+  const projectPath = resolve(positionalPath ?? flagPath ?? '.');
 
-// Sign an existing manifest
-program
-  .command('sign')
-  .description('Sign an existing SOVA manifest file')
-  .argument('<manifest>', 'Path to sova-manifest.json')
-  .option('--key-path <dir>', 'Custom key directory')
-  .action(async (manifestPath: string, opts: { keyPath?: string }) => {
-    const { readFileSync, writeFileSync } = await import('node:fs');
-    const { loadConfig } = await import('./config/sovarc.js');
-    const { ensureKeypair } = await import('./crypto/key-manager.js');
-    const { signManifest } = await import('./crypto/signer.js');
+  const maxDepthRaw = str(opts.maxDepth) ?? '10';
+  if (!/^\d+$/.test(maxDepthRaw)) {
+    throw new CliUsageError(`option '--max-depth <n>' argument '${maxDepthRaw}' is invalid. Expected a non-negative integer.`);
+  }
 
-    const absPath = resolve(manifestPath);
-    let manifest;
-    try {
-      manifest = JSON.parse(readFileSync(absPath, 'utf-8'));
-    } catch (err) {
-      console.error(`${theme.error('Error:')} Failed to read manifest: ${err instanceof Error ? err.message : err}`);
-      process.exit(1);
-    }
-
-    const globalConfigDir = join(homedir(), '.sova');
-    const sovaConfig = loadConfig(process.cwd(), globalConfigDir);
-    const keyPath = opts.keyPath || sovaConfig.signing.keyPath;
-    const keypair = ensureKeypair(keyPath);
-
-    const signed = signManifest(manifest, keypair);
-    writeFileSync(absPath, JSON.stringify(signed, null, 2), 'utf-8');
-
-    console.log(`${theme.success('✔')} Manifest signed`);
-    console.log(`  ${theme.muted('keyId:')}    ${keypair.keyId}`);
-    console.log(`  ${theme.muted('file:')}     ${absPath}`);
-  });
-
-// Verify a signed manifest
-program
-  .command('verify')
-  .description('Verify the signature of a SOVA manifest')
-  .argument('<manifest>', 'Path to sova-manifest.json')
-  .action(async (manifestPath: string) => {
-    const { readFileSync } = await import('node:fs');
-    const { verifyManifest } = await import('./crypto/verifier.js');
-
-    const absPath = resolve(manifestPath);
-    let manifest;
-    try {
-      manifest = JSON.parse(readFileSync(absPath, 'utf-8'));
-    } catch (err) {
-      console.error(`${theme.error('Error:')} Failed to read manifest: ${err instanceof Error ? err.message : err}`);
-      process.exit(1);
-    }
-
-    const result = verifyManifest(manifest);
-
-    if (result.valid) {
-      console.log(`${theme.success('✔')} Signature valid`);
-      console.log(`  ${theme.muted('keyId:')}     ${result.keyId}`);
-      console.log(`  ${theme.muted('signedAt:')}  ${result.signedAt}`);
-      console.log(`  ${theme.muted('algorithm:')} ${result.algorithm}`);
-    } else {
-      console.log(`${theme.error('✖')} ${result.error}`);
-      process.exit(1);
-    }
-  });
-
-// Default: interactive mode when no command given
-if (process.argv.length <= 2) {
-  // User just typed `sova` with no arguments
-  interactiveMode().catch((err) => {
-    console.error(err);
+  if (!existsSync(projectPath)) {
+    console.error(`${theme.error('Error:')} Directory not found: ${projectPath}`);
     process.exit(1);
+  }
+
+  if (!opts.quiet) {
+    printBanner();
+  }
+
+  const languagesRaw = str(opts.languages);
+  const languages = languagesRaw
+    ? languagesRaw.split(',').map((l) => l.trim()).filter(Boolean)
+    : undefined;
+
+  await executeScan({
+    path: projectPath,
+    output: resolve(str(opts.output) ?? 'sova-manifest.json'),
+    languages,
+    includeDev: opts.includeDev !== false,
+    includePeer: opts.includePeer !== false,
+    includeOptional: opts.includeOptional !== false,
+    verbose: opts.verbose === true,
+    maxDepth: parseInt(maxDepthRaw, 10),
+    includeSignalContent: opts.includeSignalContent === true,
+    stripPaths: opts.stripPaths === true,
+    signalLevel: str(opts.signalLevel) as SignalLevel | undefined,
+    force: opts.force === true,
+    noSign: opts.sign === false,
   });
-} else {
-  program.parse();
 }
+
+/** Sign an existing manifest. */
+async function runSign(manifestPath: string, opts: OptionValues): Promise<void> {
+  const { readFileSync, writeFileSync } = await import('node:fs');
+  const { loadConfig } = await import('./config/sovarc.js');
+  const { ensureKeypair } = await import('./crypto/key-manager.js');
+  const { signManifest } = await import('./crypto/signer.js');
+
+  const absPath = resolve(manifestPath);
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(absPath, 'utf-8'));
+  } catch (err) {
+    console.error(`${theme.error('Error:')} Failed to read manifest: ${err instanceof Error ? err.message : err}`);
+    process.exit(1);
+  }
+
+  const globalConfigDir = join(homedir(), '.sova');
+  const sovaConfig = loadConfig(process.cwd(), globalConfigDir);
+  const keyPath = str(opts.keyPath) || sovaConfig.signing.keyPath;
+  const keypair = ensureKeypair(keyPath);
+
+  const signed = signManifest(manifest, keypair);
+  writeFileSync(absPath, JSON.stringify(signed, null, 2), 'utf-8');
+
+  console.log(`${theme.success('✔')} Manifest signed`);
+  console.log(`  ${theme.muted('keyId:')}    ${keypair.keyId}`);
+  console.log(`  ${theme.muted('file:')}     ${absPath}`);
+}
+
+/** Verify a signed manifest. */
+async function runVerify(manifestPath: string): Promise<void> {
+  const { readFileSync } = await import('node:fs');
+  const { verifyManifest } = await import('./crypto/verifier.js');
+
+  const absPath = resolve(manifestPath);
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(absPath, 'utf-8'));
+  } catch (err) {
+    console.error(`${theme.error('Error:')} Failed to read manifest: ${err instanceof Error ? err.message : err}`);
+    process.exit(1);
+  }
+
+  const result = verifyManifest(manifest);
+
+  if (result.valid) {
+    console.log(`${theme.success('✔')} Signature valid`);
+    console.log(`  ${theme.muted('keyId:')}     ${result.keyId}`);
+    console.log(`  ${theme.muted('signedAt:')}  ${result.signedAt}`);
+    console.log(`  ${theme.muted('algorithm:')} ${result.algorithm}`);
+  } else {
+    console.log(`${theme.error('✖')} ${result.error}`);
+    process.exit(1);
+  }
+}
+
+async function main(argv: string[]): Promise<void> {
+  // `sova` with no arguments: interactive mode
+  if (argv.length === 0) {
+    await interactiveMode();
+    return;
+  }
+
+  const result = parseProgram(program, argv);
+  if (result.kind === 'output') {
+    process.stdout.write(result.text);
+    return;
+  }
+
+  const { command, args, opts } = result.parsed;
+  switch (command.name) {
+    case 'scan': return runScan(args[0], opts);
+    case 'sign': return runSign(args[0], opts);
+    case 'verify': return runVerify(args[0]);
+  }
+}
+
+main(process.argv.slice(2)).catch((err) => {
+  if (err instanceof CliUsageError) {
+    console.error(`error: ${err.message}`);
+    process.exit(err.exitCode);
+  }
+  console.error(err);
+  process.exit(1);
+});
