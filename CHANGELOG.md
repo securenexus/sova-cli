@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- XML manifests (`pom.xml`, `*.csproj`, `packages.config`, `*.nuspec`) keep versions exactly as
+  written. The previous XML library coerced numeric-looking values, so `<version>2.0</version>`
+  was reported as `2` and `1.10` as `1.1`. Entities such as `&amp;` and numeric character
+  references are now decoded.
+
+### Changed
+
+- Replaced `fast-xml-parser` with a small built-in XML reader: DTDs are never processed (no XXE
+  or entity expansion), output objects have no prototype, and parsing is a single linear pass
+  with depth and size limits. Removes two runtime packages and clears its open advisories.
+
 ## 1.2.0 — 2026-12-03
 
 ### Security
