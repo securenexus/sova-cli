@@ -10,12 +10,17 @@ permissions:
 jobs:
   check:
     name: dco
+    # Dependabot cannot add a Signed-off-by trailer, so its PRs would never pass.
+    # Keyed on the PR author login (set by GitHub, not forgeable via commit
+    # metadata). A skipped job still satisfies the required "dco" check.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
 
       - name: Verify Signed-off-by on every commit
         shell: bash
