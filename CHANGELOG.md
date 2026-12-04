@@ -52,6 +52,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Terraform: providers written with `version` before `source`, or without a version, are no longer
   dropped when another provider in the same block uses the usual order.
 - Gradle: `testRuntimeOnly` and `testCompileOnly` dependencies are tagged `dev`, not `runtime`.
+- Ruby: in `Gemfile.lock` dependency trees, gems named after built-in object properties
+  (`constructor`, `__proto__`) no longer resolve to junk versions.
 
 ### Detection improvements
 
@@ -82,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Infrastructure
 
+- Property-based fuzz tests (fast-check, dev-only) for the XML reader, argument parser, security
+  signal detectors and the requirements.txt, go.mod and Gemfile.lock parsers.
 - Runtime dependencies cut from four packages (plus one transitive) to two: `@iarna/toml` and
   `yaml`. `npm audit` reports no vulnerabilities.
 - Releases are published from GitHub Actions with npm provenance; CI runs the full suite on
