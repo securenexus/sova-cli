@@ -34,6 +34,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `node:18@sha256:…` kept the digest in its version, and a `FROM` with a registry port
   (`registry:5000/app:v1`) was reported as image `registry`. The tag is now the version, and the
   digest is used only when there is no tag.
+- Python manifests:
+  - `requirements.txt` and `setup.py` specifiers with several clauses (`requests>=2.28,<3`) now keep
+    the first clause as the version instead of a corrupted value such as `2.28,3` (or a corrupted
+    name for `foo<3,>=2`).
+  - `setup.cfg` no longer reports options such as `python_requires` or `zip_safe`, or extra names,
+    as packages, and an inline value in `[options.extras_require]` (`test = coverage`) is kept.
+  - `setup.py` lists containing an extras bracket (`"urllib3[socks]>=2.0"`) are no longer cut
+    short, and entries with dotted names or spaces around the operator are no longer dropped.
+  - conda channel prefixes (`conda-forge::xarray`) are removed from the package name.
 
 ### Detection improvements
 
