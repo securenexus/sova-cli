@@ -43,6 +43,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `setup.py` lists containing an extras bracket (`"urllib3[socks]>=2.0"`) are no longer cut
     short, and entries with dotted names or spaces around the operator are no longer dropped.
   - conda channel prefixes (`conda-forge::xarray`) are removed from the package name.
+- .NET manifests:
+  - `.deps.json` no longer reports the application itself as a NuGet dependency.
+  - Multi-targeted `packages.lock.json` dependency trees link each package to the version resolved
+    for the same target framework, not whichever framework was listed last.
+  - `.nuspec` license expressions (`<license type="expression">MIT</license>`) are reported as
+    `MIT` instead of `[object Object]`.
+- Terraform: providers written with `version` before `source`, or without a version, are no longer
+  dropped when another provider in the same block uses the usual order.
+- Gradle: `testRuntimeOnly` and `testCompileOnly` dependencies are tagged `dev`, not `runtime`.
 
 ### Detection improvements
 
