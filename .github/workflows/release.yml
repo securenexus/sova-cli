@@ -25,10 +25,17 @@ jobs:
           registry-url: https://registry.npmjs.org
           cache: npm
 
-      # Trusted publishing needs npm >= 11.5.1. Pinned exactly so the release
-      # job never pulls an unreviewed npm build.
-      - name: Install pinned npm
-        run: npm install -g npm@11.21.3
+      # Trusted publishing needs npm >= 11.5.1. Use the npm bundled with Node
+      # (Node 24.23 ships 11.21.3) rather than installing one at release time,
+      # and fail fast if the runner's Node ever bundles something older.
+      - name: Check npm version
+        run: |
+          node -e '
+            const [a, b, c] = process.argv[1].split(".").map(Number);
+            const ok = a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1)));
+            console.log("npm", process.argv[1]);
+            if (!ok) { console.error("npm >= 11.5.1 is required for trusted publishing"); process.exit(1); }
+          ' "$(npm --version)"
 
       - run: npm ci
       - run: npm run lint
