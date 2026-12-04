@@ -18,6 +18,7 @@ import { BaseParser } from './base-parser.js';
 import { readFileSafe, readJsonSafe } from '../utils/file-reader.js';
 import { SCOPE_MAPS } from './scope-mapping.js';
 import type { Application, ParsedResult, RuntimeConstraint } from '../types/parser.js';
+import { lookupTable } from '../utils/lookup.js';
 
 export class JavaScriptParser extends BaseParser {
   supportedLanguages = ['javascript'];
@@ -150,7 +151,7 @@ export class JavaScriptParser extends BaseParser {
    * v1 format: dependencies.{pkg}.requires = {child: version_range}
    */
   private extractTreeFromV1(lockContent: Record<string, unknown>): Record<string, string[]> {
-    const adjacency: Record<string, string[]> = {};
+    const adjacency: Record<string, string[]> = lookupTable();
     const dependencies = lockContent['dependencies'] as Record<string, Record<string, unknown>> | undefined;
     if (!dependencies || typeof dependencies !== 'object') return adjacency;
 
@@ -186,12 +187,12 @@ export class JavaScriptParser extends BaseParser {
    * v2/v3 format: packages.{path}.dependencies = {child: version_range}
    */
   private extractTreeFromV2(lockContent: Record<string, unknown>): Record<string, string[]> {
-    const adjacency: Record<string, string[]> = {};
+    const adjacency: Record<string, string[]> = lookupTable();
     const packages = lockContent['packages'] as Record<string, Record<string, unknown>> | undefined;
     if (!packages || typeof packages !== 'object') return adjacency;
 
     // Build lookup: packageName → version
-    const pkgVersionLookup: Record<string, string> = {};
+    const pkgVersionLookup: Record<string, string> = lookupTable();
     for (const [pkgPath, pkgInfo] of Object.entries(packages)) {
       if (!pkgInfo || typeof pkgInfo !== 'object') continue;
       const pkgName = this.extractPkgNameFromPath(pkgPath);

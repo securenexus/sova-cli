@@ -16,6 +16,7 @@ import type { ScanOptions, ParsedResult, Application, RuntimeConstraint } from '
 import { preScan } from './scanner/pre-scan.js';
 import { DEFAULT_CONFIG, type SovaConfig } from './config/sovarc.js';
 import { formatSize } from './utils/parse-size.js';
+import { lookupTable } from './utils/lookup.js';
 
 // Re-export types for library consumers
 export type { SovaManifest, FileEntry, FileResult } from './types/manifest.js';
@@ -101,9 +102,9 @@ export async function scanProject(options: ScanOptions): Promise<SovaManifest> {
   }
 
   // Step 2: Parse each file
-  const allApplications: Record<string, Map<string, Application>> = {};
-  const allEngines: Record<string, Map<string, RuntimeConstraint>> = {};
-  const allGraph: Record<string, string[]> = {};
+  const allApplications: Record<string, Map<string, Application>> = lookupTable();
+  const allEngines: Record<string, Map<string, RuntimeConstraint>> = lookupTable();
+  const allGraph: Record<string, string[]> = lookupTable();
   const files: FileEntry[] = [];
   const fileResults: FileResult[] = [];
   let hasLockFiles = false;
@@ -232,8 +233,8 @@ export async function scanProject(options: ScanOptions): Promise<SovaManifest> {
   }
 
   // Convert Maps to arrays for JSON output
-  const applications: Record<string, Application[]> = {};
-  const engines: Record<string, RuntimeConstraint[]> = {};
+  const applications: Record<string, Application[]> = lookupTable();
+  const engines: Record<string, RuntimeConstraint[]> = lookupTable();
   let totalDependencies = 0;
   for (const [lang, appsMap] of Object.entries(allApplications)) {
     applications[lang] = Array.from(appsMap.values());

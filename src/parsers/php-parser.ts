@@ -10,6 +10,7 @@ import { BaseParser } from './base-parser.js';
 import { readJsonSafe } from '../utils/file-reader.js';
 import type { Application, ParsedResult, RuntimeConstraint } from '../types/parser.js';
 import { SCOPE_MAPS, type SectionMapping } from './scope-mapping.js';
+import { lookupTable } from '../utils/lookup.js';
 
 export class PhpParser extends BaseParser {
   supportedLanguages = ['php'];
@@ -74,10 +75,10 @@ export class PhpParser extends BaseParser {
     if (!content) return result;
 
     const apps: Application[] = [];
-    const adjacency: Record<string, string[]> = {};
+    const adjacency: Record<string, string[]> = lookupTable();
 
     // Pass 1: Collect all resolved versions
-    const resolvedVersions: Record<string, string> = {};
+    const resolvedVersions: Record<string, string> = lookupTable();
     for (const section of ['packages', 'packages-dev']) {
       const packages = content[section] as Array<Record<string, unknown>> | undefined;
       if (!Array.isArray(packages)) continue;

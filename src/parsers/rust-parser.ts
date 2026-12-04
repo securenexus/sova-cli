@@ -13,6 +13,7 @@ import { BaseParser } from './base-parser.js';
 import { readFileSafe } from '../utils/file-reader.js';
 import { SCOPE_MAPS } from './scope-mapping.js';
 import type { Application, ParsedResult } from '../types/parser.js';
+import { lookupTable } from '../utils/lookup.js';
 
 export class RustParser extends BaseParser {
   supportedLanguages = ['rust'];
@@ -138,7 +139,7 @@ export class RustParser extends BaseParser {
     const apps: Application[] = [];
 
     // Pass 1: Collect resolved versions; lockfile loses scope info → all runtime
-    const resolved: Record<string, string> = {};
+    const resolved: Record<string, string> = lookupTable();
     for (const pkg of packages) {
       const name = String(pkg['name'] || '');
       const version = String(pkg['version'] || '');
@@ -151,7 +152,7 @@ export class RustParser extends BaseParser {
     result.dependencies = apps;
 
     // Pass 2: Build adjacency from dependencies list
-    const adjacency: Record<string, string[]> = {};
+    const adjacency: Record<string, string[]> = lookupTable();
     for (const pkg of packages) {
       const name = String(pkg['name'] || '');
       const version = String(pkg['version'] || '');

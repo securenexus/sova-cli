@@ -16,6 +16,7 @@ import { parse as parseYaml } from 'yaml';
 import { BaseParser } from './base-parser.js';
 import { readFileSafe } from '../utils/file-reader.js';
 import type { Application, ParsedResult } from '../types/parser.js';
+import { lookupTable } from '../utils/lookup.js';
 
 /** Regex for FROM instructions: FROM [--platform=...] image-reference [AS alias] */
 const FROM_RE = /^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)\s*(?:AS\s+\S+)?\s*$/i;
@@ -65,7 +66,7 @@ export class DockerParser extends BaseParser {
     const apps: Application[] = [];
 
     // Collect ARG values for variable substitution
-    const args: Record<string, string> = {};
+    const args: Record<string, string> = lookupTable();
 
     // Join backslash-continued lines into single logical lines
     const logicalLines = this.joinContinuationLines(content);

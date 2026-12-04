@@ -14,6 +14,7 @@ import { BaseParser } from './base-parser.js';
 import { readFileSafe } from '../utils/file-reader.js';
 import type { Application, ParsedResult } from '../types/parser.js';
 import { SCOPE_MAPS, type SectionMapping } from './scope-mapping.js';
+import { lookupTable } from '../utils/lookup.js';
 
 /** Regex for gem 'name', 'version' or gem "name", "~> 1.0" */
 const GEM_RE = /^\s*gem\s+['"]([^'"]+)['"]\s*(?:,\s*['"]([^'"]*)['"]\s*)?(?:,\s*['"]([^'"]*)['"]\s*)?/;
@@ -151,7 +152,7 @@ export class RubyParser extends BaseParser {
     if (!content) return result;
 
     const apps: Application[] = [];
-    const adjacency: Record<string, string[]> = {};
+    const adjacency: Record<string, string[]> = lookupTable();
 
     const lines = content.split('\n');
     let inSpecs = false;
@@ -243,7 +244,7 @@ export class RubyParser extends BaseParser {
       resolvedVersions.set(app.name.toLowerCase(), app.version);
     }
 
-    const resolvedAdjacency: Record<string, string[]> = {};
+    const resolvedAdjacency: Record<string, string[]> = lookupTable();
     for (const [parentKey, children] of Object.entries(adjacency)) {
       const resolvedChildren: string[] = [];
       for (const child of children) {

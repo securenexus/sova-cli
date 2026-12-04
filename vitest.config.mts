@@ -8,13 +8,12 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.ts'],
       exclude: ['src/cli.ts'],
-      // Baseline under vitest 5. v4+ remaps V8 coverage through the AST (many more
-      // branches counted) and includes files no test loads, so the same code
-      // scores lower than under vitest 2 (80/80/70). Ratchet these up, never down.
+      // Ratchet: raise these as coverage grows, never lower them. Set a little
+      // below the measured values (91.5 / 82.8 / 78.0 when last raised).
       thresholds: {
-        lines: 78,
-        functions: 76,
-        branches: 60,
+        lines: 90,
+        functions: 80,
+        branches: 75,
       },
     },
   },

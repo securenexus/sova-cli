@@ -8,6 +8,7 @@
 import { readdirSync, lstatSync } from 'node:fs';
 import { join, basename, relative, extname } from 'node:path';
 import { LANGUAGE_FILES, EXCLUDED_DIRS } from '../config/language-files.js';
+import { lookupTable } from '../utils/lookup.js';
 
 export interface DiscoveryResult {
   /** language → list of absolute file paths */
@@ -63,7 +64,7 @@ export function discoverFiles(
   verbose = false,
   skipPaths?: Set<string>,
 ): DiscoveryResult {
-  const result: Record<string, string[]> = {};
+  const result: Record<string, string[]> = lookupTable();
   let totalFiles = 0;
 
   // Determine which languages to scan for
