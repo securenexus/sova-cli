@@ -236,9 +236,11 @@ export class RubyParser extends BaseParser {
     }
 
     // Resolve child versions: replace constraint versions with resolved versions
-    const resolvedVersions: Record<string, string> = {};
+    // A Map, not a plain object: gem names such as `constructor` or `__proto__`
+    // would otherwise resolve to inherited Object.prototype members.
+    const resolvedVersions = new Map<string, string>();
     for (const app of apps) {
-      resolvedVersions[app.name.toLowerCase()] = app.version;
+      resolvedVersions.set(app.name.toLowerCase(), app.version);
     }
 
     const resolvedAdjacency: Record<string, string[]> = {};
@@ -248,7 +250,7 @@ export class RubyParser extends BaseParser {
         const parts = child.split('_:_');
         if (parts.length === 2) {
           const childName = parts[0];
-          const resolved = resolvedVersions[childName.toLowerCase()];
+          const resolved = resolvedVersions.get(childName.toLowerCase());
           if (resolved) {
             resolvedChildren.push(this.generateKey(childName, resolved));
           } else {
