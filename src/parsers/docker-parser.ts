@@ -17,8 +17,8 @@ import { BaseParser } from './base-parser.js';
 import { readFileSafe } from '../utils/file-reader.js';
 import type { Application, ParsedResult } from '../types/parser.js';
 
-/** Regex for FROM instructions: FROM [--platform=...] image[:tag] [AS alias] */
-const FROM_RE = /^\s*FROM\s+(?:--platform=\S+\s+)?(\S+?)(?::(\S+?))?\s*(?:AS\s+\S+)?\s*$/i;
+/** Regex for FROM instructions: FROM [--platform=...] image-reference [AS alias] */
+const FROM_RE = /^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)\s*(?:AS\s+\S+)?\s*$/i;
 
 /** Regex for ARG key=value before FROM */
 const ARG_RE = /^\s*ARG\s+(\w+)=(.+)\s*$/i;
@@ -84,12 +84,11 @@ export class DockerParser extends BaseParser {
       // Parse FROM instructions
       const fromMatch = FROM_RE.exec(trimmed);
       if (fromMatch) {
-        let image = fromMatch[1];
-        let tag = fromMatch[2] || 'latest';
-
-        // Substitute ARG variables: ${VAR} or $VAR
-        image = this.substituteArgs(image, args);
-        tag = this.substituteArgs(tag, args);
+        // Substitute ARG variables (${VAR} or $VAR) before splitting, since a
+        // variable may supply the tag or the whole reference.
+        const { name: image, tag } = this.parseImageReference(
+          this.substituteArgs(fromMatch[1], args),
+        );
 
         // Skip "scratch" (empty base image)
         if (image === 'scratch') continue;
@@ -216,31 +215,33 @@ export class DockerParser extends BaseParser {
   }
 
   /**
-   * Parse a Docker image reference into name and tag.
-   * e.g. "nginx:1.25-alpine" → { name: "nginx", tag: "1.25-alpine" }
-   * e.g. "ghcr.io/owner/image:v1.0" → { name: "ghcr.io/owner/image", tag: "v1.0" }
+   * Parse a Docker image reference into name and version.
+   *   "nginx:1.25-alpine"                → { name: "nginx", tag: "1.25-alpine" }
+   *   "registry:5000/team/app:v1"        → { name: "registry:5000/team/app", tag: "v1" }
+   *   "node:18-alpine@sha256:<hex>"      → { name: "node", tag: "18-alpine" }
+   *   "python@sha256:<hex>"              → { name: "python", tag: "sha256:<hex>" }
+   *   "redis"                            → { name: "redis", tag: "latest" }
+   * A digest only becomes the version when there is no tag, since the tag is
+   * what vulnerability data is keyed on.
    */
   private parseImageReference(ref: string): { name: string; tag: string } {
-    const trimmed = ref.trim();
+    let rest = ref.trim();
+    let digest = '';
 
-    // Handle digest references: image@sha256:...
-    if (trimmed.includes('@sha256:')) {
-      const parts = trimmed.split('@sha256:');
-      return { name: parts[0], tag: 'sha256:' + (parts[1] || '') };
+    const at = rest.indexOf('@');
+    if (at !== -1) {
+      digest = rest.substring(at + 1);
+      rest = rest.substring(0, at);
     }
 
-    // Split on last colon, but be careful with registry ports (e.g. registry:5000/image)
-    const slashIdx = trimmed.lastIndexOf('/');
-    const colonIdx = trimmed.lastIndexOf(':');
-
-    // If colon is after the last slash, it's a tag separator
+    // A colon after the last slash separates the tag; one before it is a
+    // registry port (registry:5000/image).
+    const slashIdx = rest.lastIndexOf('/');
+    const colonIdx = rest.lastIndexOf(':');
     if (colonIdx > slashIdx) {
-      return {
-        name: trimmed.substring(0, colonIdx),
-        tag: trimmed.substring(colonIdx + 1),
-      };
+      return { name: rest.substring(0, colonIdx), tag: rest.substring(colonIdx + 1) || digest || 'latest' };
     }
 
-    return { name: trimmed, tag: 'latest' };
+    return { name: rest, tag: digest || 'latest' };
   }
 }

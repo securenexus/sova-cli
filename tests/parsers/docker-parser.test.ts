@@ -110,3 +110,45 @@ describeV2('DockerParser v2 — Application emission', () => {
     }
   });
 });
+
+describeV2('DockerParser — image references', () => {
+  const tmp = mkdtempSync(joinV2(tmpdirV2(), 'sova-docker-refs-'));
+  const digest = 'sha256:' + 'a'.repeat(64);
+
+  const cases: Array<[ref: string, name: string, version: string]> = [
+    ['node:18-alpine', 'node', '18-alpine'],
+    ['redis', 'redis', 'latest'],
+    [`node:18-alpine@${digest}`, 'node', '18-alpine'],
+    [`python@${digest}`, 'python', digest],
+    ['registry.local:5000/team/app:v1.2', 'registry.local:5000/team/app', 'v1.2'],
+    ['registry.local:5000/team/app', 'registry.local:5000/team/app', 'latest'],
+    [`ghcr.io/org/img:1.2@${digest}`, 'ghcr.io/org/img', '1.2'],
+  ];
+
+  const pairs = async (file: string, body: string) => {
+    const p = joinV2(tmp, file);
+    writeFileSync(p, body);
+    const r = await dockerV2.parse('docker', p);
+    return r.dependencies.map(d => [d.name, d.version]);
+  };
+
+  itV2('splits Dockerfile FROM references on tag, digest and registry port', async () => {
+    const body = cases.map(([ref], i) => `FROM ${ref} AS s${i}`).join('\n') + '\n';
+    expectV2(await pairs('Dockerfile', body)).toEqual(cases.map(([, n, v]) => [n, v]));
+  });
+
+  itV2('splits docker-compose image references the same way', async () => {
+    const body = 'services:\n' + cases.map(([ref], i) => `  s${i}:\n    image: "${ref}"\n`).join('');
+    expectV2(await pairs('docker-compose.yml', body)).toEqual(cases.map(([, n, v]) => [n, v]));
+  });
+
+  itV2('substitutes ARG values before splitting the reference', async () => {
+    const body = 'ARG BASE=registry.local:5000/base\nARG TAG=3.20\nFROM ${BASE}:${TAG}\n';
+    expectV2(await pairs('Dockerfile', body)).toEqual([['registry.local:5000/base', '3.20']]);
+  });
+
+  itV2('handles --platform and skips scratch', async () => {
+    const body = 'FROM --platform=linux/amd64 golang:1.23 AS build\nFROM scratch\n';
+    expectV2(await pairs('Dockerfile', body)).toEqual([['golang', '1.23']]);
+  });
+});

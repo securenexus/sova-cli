@@ -29,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   written. The previous XML library coerced numeric-looking values, so `<version>2.0</version>`
   was reported as `2` and `1.10` as `1.1`. Entities such as `&amp;` and numeric character
   references are now decoded.
+- Docker image references are split correctly in both `Dockerfile` and compose files.
+  Digest-pinned images (`python@sha256:…`) were reported as a package named `python@sha256`,
+  `node:18@sha256:…` kept the digest in its version, and a `FROM` with a registry port
+  (`registry:5000/app:v1`) was reported as image `registry`. The tag is now the version, and the
+  digest is used only when there is no tag.
 
 ### Detection improvements
 
