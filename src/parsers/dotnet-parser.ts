@@ -160,16 +160,19 @@ export class DotNetParser extends BaseParser {
     const apps: Application[] = [];
     const adjacency: Record<string, string[]> = {};
 
-    // Build resolved version lookup across all frameworks
-    const resolvedVersions: Record<string, string> = {};
+    // Resolved version lookup per target framework (multi-targeted projects can
+    // resolve different versions of the same package per framework)
+    const resolvedByFramework: Record<string, Record<string, string>> = {};
 
     const dependencies = content['dependencies'] as Record<string, Record<string, Record<string, unknown>>> | undefined;
     if (!dependencies || typeof dependencies !== 'object') return result;
 
     // First pass: collect all resolved versions
-    for (const [_framework, frameworkDeps] of Object.entries(dependencies)) {
+    for (const [framework, frameworkDeps] of Object.entries(dependencies)) {
       if (!frameworkDeps || typeof frameworkDeps !== 'object') continue;
 
+      const resolvedVersions: Record<string, string> = {};
+      resolvedByFramework[framework] = resolvedVersions;
       for (const [pkgName, pkgInfo] of Object.entries(frameworkDeps)) {
         if (!pkgInfo || typeof pkgInfo !== 'object') continue;
         const resolved = String(pkgInfo['resolved'] || '');
@@ -181,9 +184,10 @@ export class DotNetParser extends BaseParser {
 
     // Second pass: extract dependencies and tree
     const seen = new Set<string>();
-    for (const [_framework, frameworkDeps] of Object.entries(dependencies)) {
+    for (const [framework, frameworkDeps] of Object.entries(dependencies)) {
       if (!frameworkDeps || typeof frameworkDeps !== 'object') continue;
 
+      const resolvedVersions = resolvedByFramework[framework];
       for (const [pkgName, pkgInfo] of Object.entries(frameworkDeps)) {
         if (!pkgInfo || typeof pkgInfo !== 'object') continue;
 
@@ -245,7 +249,9 @@ export class DotNetParser extends BaseParser {
     // Extract metadata
     result.projectName = String(metadata['id'] || '');
     result.projectVersion = String(metadata['version'] || '');
-    result.license = String(metadata['licenseUrl'] || metadata['license'] || '');
+    // <license type="expression">MIT</license> parses to an object; take its text
+    const license = metadata['licenseUrl'] || metadata['license'] || '';
+    result.license = typeof license === 'object' ? String((license as Record<string, unknown>)['#text'] || '') : String(license);
 
     const apps: Application[] = [];
     const depsSection = metadata['dependencies'] as Record<string, unknown> | undefined;
@@ -302,6 +308,9 @@ export class DotNetParser extends BaseParser {
 
     const apps: Application[] = [];
     const seen = new Set<string>();
+    // Project entries (the app itself, project references) are listed under
+    // both "libraries" and "targets"; skip them in both
+    const projectKeys = new Set<string>();
 
     // .deps.json has "libraries" dict with keys like "PackageName/Version"
     const libraries = content['libraries'] as Record<string, Record<string, unknown>> | undefined;
@@ -318,7 +327,10 @@ export class DotNetParser extends BaseParser {
 
         // Only include packages, not projects
         const libType = String(libInfo['type'] || '');
-        if (libType === 'project') continue;
+        if (libType === 'project') {
+          projectKeys.add(libKey);
+          continue;
+        }
 
         const key = this.generateKey(pkgName, version);
         if (!seen.has(key)) {
@@ -336,6 +348,7 @@ export class DotNetParser extends BaseParser {
         if (!targetDeps || typeof targetDeps !== 'object') continue;
 
         for (const [depKey, _depInfo] of Object.entries(targetDeps)) {
+          if (projectKeys.has(depKey)) continue;
           const slashIdx = depKey.indexOf('/');
           if (slashIdx <= 0) continue;
 

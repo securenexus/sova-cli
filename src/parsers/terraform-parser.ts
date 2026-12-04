@@ -84,11 +84,10 @@ export class TerraformParser extends BaseParser {
       }
     }
 
-    // Also try a more lenient approach for providers that might not match the strict regex
-    // Look for required_providers block and parse it manually
-    if (apps.length === 0) {
-      apps.push(...this.parseRequiredProvidersManual(content, seen));
-    }
+    // Also run a more lenient pass over the required_providers block for entries the
+    // strict regex misses (version before source, no version). Always run it: one
+    // strict match must not hide the other providers. `seen` prevents duplicates.
+    apps.push(...this.parseRequiredProvidersManual(content, seen));
 
     // Extract module sources with versions
     MODULE_RE.lastIndex = 0;

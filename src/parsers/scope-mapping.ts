@@ -49,6 +49,8 @@ export const SCOPE_MAPS = {
     { section: 'testImplementation', scope: 'dev' },
     { section: 'testCompile', scope: 'dev' },
     { section: 'testRuntime', scope: 'dev' },
+    { section: 'testRuntimeOnly', scope: 'dev' },
+    { section: 'testCompileOnly', scope: 'dev' },
   ],
   composer: [
     { section: 'require', scope: 'runtime' },
