@@ -13,6 +13,7 @@ import { createSafeXmlParser } from '../utils/safe-xml-parser.js';
 import { BaseParser } from './base-parser.js';
 import { readFileSafe, readJsonSafe } from '../utils/file-reader.js';
 import type { Application, ParsedResult } from '../types/parser.js';
+import { lookupTable } from '../utils/lookup.js';
 
 export class DotNetParser extends BaseParser {
   supportedLanguages = ['dotNet'];
@@ -99,7 +100,7 @@ export class DotNetParser extends BaseParser {
     const apps: Application[] = [];
 
     // Extract PropertyGroup for variable substitution (basic)
-    const properties: Record<string, string> = {};
+    const properties: Record<string, string> = lookupTable();
     const propGroups = project['PropertyGroup'];
     if (propGroups) {
       const groups = Array.isArray(propGroups) ? propGroups : [propGroups];
@@ -158,11 +159,11 @@ export class DotNetParser extends BaseParser {
     if (!content) return result;
 
     const apps: Application[] = [];
-    const adjacency: Record<string, string[]> = {};
+    const adjacency: Record<string, string[]> = lookupTable();
 
     // Resolved version lookup per target framework (multi-targeted projects can
     // resolve different versions of the same package per framework)
-    const resolvedByFramework: Record<string, Record<string, string>> = {};
+    const resolvedByFramework: Record<string, Record<string, string>> = lookupTable();
 
     const dependencies = content['dependencies'] as Record<string, Record<string, Record<string, unknown>>> | undefined;
     if (!dependencies || typeof dependencies !== 'object') return result;
@@ -171,7 +172,7 @@ export class DotNetParser extends BaseParser {
     for (const [framework, frameworkDeps] of Object.entries(dependencies)) {
       if (!frameworkDeps || typeof frameworkDeps !== 'object') continue;
 
-      const resolvedVersions: Record<string, string> = {};
+      const resolvedVersions: Record<string, string> = lookupTable();
       resolvedByFramework[framework] = resolvedVersions;
       for (const [pkgName, pkgInfo] of Object.entries(frameworkDeps)) {
         if (!pkgInfo || typeof pkgInfo !== 'object') continue;

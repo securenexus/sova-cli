@@ -19,6 +19,7 @@ import { BaseParser } from './base-parser.js';
 import { readFileSafe, readJsonSafe } from '../utils/file-reader.js';
 import { SCOPE_MAPS } from './scope-mapping.js';
 import type { Application, ParsedResult } from '../types/parser.js';
+import { lookupTable } from '../utils/lookup.js';
 
 // List body may contain one level of nested brackets (extras, e.g. "urllib3[socks]").
 const INSTALL_REQUIRES_RE = /install_requires\s*=\s*\[((?:[^[\]]|\[[^[\]]*\])*)\]/;
@@ -138,10 +139,10 @@ export class PythonParser extends BaseParser {
   }
 
   private extractTreeFromPoetryLock(packages: Array<Record<string, unknown>>): Record<string, string[]> {
-    const adjacency: Record<string, string[]> = {};
+    const adjacency: Record<string, string[]> = lookupTable();
 
     // Pass 1: Build resolved_versions lookup
-    const resolved: Record<string, string> = {};
+    const resolved: Record<string, string> = lookupTable();
     for (const pkg of packages) {
       const name = String(pkg['name'] || '');
       const version = String(pkg['version'] || '');
@@ -527,10 +528,10 @@ export class PythonParser extends BaseParser {
   }
 
   private extractTreeFromUvLock(packages: Array<Record<string, unknown>>): Record<string, string[]> {
-    const adjacency: Record<string, string[]> = {};
+    const adjacency: Record<string, string[]> = lookupTable();
 
     // Pass 1: resolved versions
-    const resolved: Record<string, string> = {};
+    const resolved: Record<string, string> = lookupTable();
     for (const pkg of packages) {
       const name = String(pkg['name'] || '');
       const version = String(pkg['version'] || '');

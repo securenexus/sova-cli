@@ -12,6 +12,7 @@ import { BaseParser } from './base-parser.js';
 import { readFileSafe } from '../utils/file-reader.js';
 import type { Application, ParsedResult } from '../types/parser.js';
 import { SCOPE_MAPS, type SectionMapping } from './scope-mapping.js';
+import { lookupTable } from '../utils/lookup.js';
 
 export class JuliaParser extends BaseParser {
   supportedLanguages = ['julia'];
@@ -110,7 +111,7 @@ export class JuliaParser extends BaseParser {
     }
 
     const apps: Application[] = [];
-    const adjacency: Record<string, string[]> = {};
+    const adjacency: Record<string, string[]> = lookupTable();
 
     // Manifest v2 has a "deps" section; v1 has top-level entries
     // v2: [[deps.PackageName]] or [deps] -> {PackageName = [{...}]}
@@ -119,7 +120,7 @@ export class JuliaParser extends BaseParser {
     const depsRoot = (data['deps'] as Record<string, unknown>) || data;
 
     // Collect resolved versions first
-    const resolvedVersions: Record<string, string> = {};
+    const resolvedVersions: Record<string, string> = lookupTable();
 
     for (const [pkgName, entries] of Object.entries(depsRoot)) {
       if (pkgName === 'julia_version' || pkgName === 'manifest_format') continue;

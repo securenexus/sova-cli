@@ -14,6 +14,7 @@ import { BaseParser } from './base-parser.js';
 import { readFileSafe } from '../utils/file-reader.js';
 import type { Application, ParsedResult } from '../types/parser.js';
 import { SCOPE_MAPS, type SectionMapping } from './scope-mapping.js';
+import { lookupTable } from '../utils/lookup.js';
 
 /**
  * Gradle dependency declaration patterns.
@@ -152,7 +153,7 @@ export class JavaParser extends BaseParser {
    * Collect <properties> from project and parent.
    */
   private collectProperties(project: Record<string, unknown>): Record<string, string> {
-    const props: Record<string, string> = {};
+    const props: Record<string, string> = lookupTable();
 
     // Project-level properties
     const propsSection = project['properties'] as Record<string, unknown> | undefined;

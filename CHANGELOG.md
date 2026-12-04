@@ -52,8 +52,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Terraform: providers written with `version` before `source`, or without a version, are no longer
   dropped when another provider in the same block uses the usual order.
 - Gradle: `testRuntimeOnly` and `testCompileOnly` dependencies are tagged `dev`, not `runtime`.
-- Ruby: in `Gemfile.lock` dependency trees, gems named after built-in object properties
-  (`constructor`, `__proto__`) no longer resolve to junk versions.
+- Packages, build properties and Docker ARGs named after built-in object properties
+  (`constructor`, `toString`, `hasOwnProperty`, `__proto__`) are treated as ordinary names in every
+  parser. Previously lockfile dependency trees (Cargo, Composer, npm, Julia, Poetry, uv, NuGet,
+  Bundler) could resolve them to junk versions such as `function Object() { [native code] }`, and
+  `$(constructor)` / `${constructor}` property references and ARGs did the same.
 
 ### Detection improvements
 

@@ -10,6 +10,7 @@
 import { BaseParser } from './base-parser.js';
 import { readFileSafe } from '../utils/file-reader.js';
 import type { Application, ParsedResult } from '../types/parser.js';
+import { lookupTable } from '../utils/lookup.js';
 
 /**
  * Podspec dependency: s.dependency 'Name', '~> 1.0'
@@ -98,7 +99,7 @@ export class CocoaParser extends BaseParser {
     if (!content) return result;
 
     const apps: Application[] = [];
-    const adjacency: Record<string, string[]> = {};
+    const adjacency: Record<string, string[]> = lookupTable();
     const lines = content.split('\n');
 
     let inPods = false;
@@ -107,7 +108,7 @@ export class CocoaParser extends BaseParser {
     const childBuffer: string[] = [];
 
     // Collect resolved versions for child resolution
-    const resolvedVersions: Record<string, string> = {};
+    const resolvedVersions: Record<string, string> = lookupTable();
 
     // First pass: collect all pod versions from the PODS section
     let firstPassInPods = false;

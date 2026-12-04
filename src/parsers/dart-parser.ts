@@ -11,6 +11,7 @@ import { BaseParser } from './base-parser.js';
 import { readFileSafe } from '../utils/file-reader.js';
 import type { Application, ParsedResult } from '../types/parser.js';
 import { SCOPE_MAPS } from './scope-mapping.js';
+import { lookupTable } from '../utils/lookup.js';
 
 export class DartParser extends BaseParser {
   supportedLanguages = ['dart'];
@@ -107,10 +108,10 @@ export class DartParser extends BaseParser {
     if (!packages || typeof packages !== 'object') return result;
 
     const apps: Application[] = [];
-    const adjacency: Record<string, string[]> = {};
+    const adjacency: Record<string, string[]> = lookupTable();
 
     // Pass 1: Collect resolved versions
-    const resolvedVersions: Record<string, string> = {};
+    const resolvedVersions: Record<string, string> = lookupTable();
     for (const [pkgName, pkgInfo] of Object.entries(packages)) {
       if (!pkgInfo || typeof pkgInfo !== 'object') continue;
       const version = String(pkgInfo['version'] || '');
