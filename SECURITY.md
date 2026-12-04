@@ -49,3 +49,13 @@ npm audit signatures
 
 and see the "Provenance" section on the package page at
 https://www.npmjs.com/package/@securenexus/sova.
+
+Each [GitHub Release](https://github.com/securenexus/sova-cli/releases) also
+carries the exact package tarball, its SHA-256 checksum and a Sigstore
+build-provenance bundle (`*.sigstore.json`). To verify a downloaded tarball:
+
+```bash
+gh attestation verify securenexus-sova-<version>.tgz --repo securenexus/sova-cli
+```
+
+The npm package is published from that same tarball.

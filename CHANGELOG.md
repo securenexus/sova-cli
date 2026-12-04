@@ -91,7 +91,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   signal detectors and the requirements.txt, go.mod and Gemfile.lock parsers.
 - Runtime dependencies cut from four packages (plus one transitive) to two: `@iarna/toml` and
   `yaml`. `npm audit` reports no vulnerabilities.
-- Releases are published from GitHub Actions with npm provenance; CI runs the full suite on
+- Releases are built once in GitHub Actions and the same tarball is published to npm (with
+  provenance) and attached to the GitHub Release with a SHA-256 checksum and a Sigstore
+  build-provenance bundle. CI runs the full suite on
   Node 22/24 and an end-to-end runtime smoke test on Node 18/20.
 
 ## 1.1.0 — 2026-05-11
