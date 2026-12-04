@@ -20,8 +20,11 @@ import { readFileSafe, readJsonSafe } from '../utils/file-reader.js';
 import { SCOPE_MAPS } from './scope-mapping.js';
 import type { Application, ParsedResult } from '../types/parser.js';
 
-const INSTALL_REQUIRES_RE = /install_requires\s*=\s*\[(.*?)\]/s;
-const SETUP_DEP_RE = /['"]([a-zA-Z0-9_-]+)(?:\[.*?\])?(?:([<>=!~]+)([^'"]+))?['"]/g;
+// List body may contain one level of nested brackets (extras, e.g. "urllib3[socks]").
+const INSTALL_REQUIRES_RE = /install_requires\s*=\s*\[((?:[^[\]]|\[[^[\]]*\])*)\]/;
+const TESTS_REQUIRE_RE = /tests_require\s*=\s*\[((?:[^[\]]|\[[^[\]]*\])*)\]/;
+const SETUP_REQUIRES_RE = /setup_requires\s*=\s*\[((?:[^[\]]|\[[^[\]]*\])*)\]/;
+const SETUP_DEP_RE = /['"]\s*([a-zA-Z0-9_.-]+)(?:\[[^\]]*\])?\s*(?:([<>=!~]+)([^'"]*))?['"]/g;
 
 const PYPI_PM = 'pypi';
 
@@ -85,6 +88,8 @@ export class PythonParser extends BaseParser {
     }
     // Remove environment markers
     if (line.includes(';')) line = line.split(';')[0].trim();
+    // Multiple specifier clauses (e.g. ">=2.28,<3"): keep the first clause only
+    if (line.includes(',')) line = line.split(',')[0].trim();
 
     // Order matters: check more specific operators first
     for (const op of ['==', '>=', '~=', '<=', '!=', '>', '<', '=']) {
@@ -412,9 +417,18 @@ export class PythonParser extends BaseParser {
         continue;
       }
 
-      if (line.includes('=') && !rawLine.startsWith(' ') && !rawLine.startsWith('\t') && !inInstallRequires && !inSetupRequires) {
+      // A non-indented "key = value" line starts a new option and ends any
+      // multi-line list. Inside [options.extras_require] the key is the extra's
+      // name and the (optional) inline value is its first requirement.
+      if (line.includes('=') && !rawLine.startsWith(' ') && !rawLine.startsWith('\t')) {
         inInstallRequires = false;
         inSetupRequires = false;
+        if (inExtrasRequire) {
+          const after = line.split('=').slice(1).join('=').trim();
+          const [pkg, ver] = this.parsePep508(after);
+          if (pkg) apps.push(this.makeApplication(pkg, ver, 'optional', PYPI_PM, 'extras_require'));
+        }
+        continue;
       }
 
       if (inInstallRequires || inExtrasRequire || inSetupRequires) {
@@ -445,43 +459,42 @@ export class PythonParser extends BaseParser {
     const match = INSTALL_REQUIRES_RE.exec(content);
     if (match) {
       const requiresContent = match[1];
-      let depMatch: RegExpExecArray | null;
-      SETUP_DEP_RE.lastIndex = 0;
-      while ((depMatch = SETUP_DEP_RE.exec(requiresContent)) !== null) {
-        const pkg = depMatch[1];
-        const ver = depMatch[3] || '';
-        if (pkg) apps.push(this.makeApplication(pkg, ver, 'runtime', PYPI_PM, 'install_requires'));
+      for (const [pkg, ver] of this.extractSetupPyDeps(requiresContent)) {
+        apps.push(this.makeApplication(pkg, ver, 'runtime', PYPI_PM, 'install_requires'));
       }
     }
 
     // tests_require = [...] → dev
-    const testsMatch = /tests_require\s*=\s*\[(.*?)\]/s.exec(content);
+    const testsMatch = TESTS_REQUIRE_RE.exec(content);
     if (testsMatch) {
-      const testsContent = testsMatch[1];
-      let depMatch: RegExpExecArray | null;
-      const re = new RegExp(SETUP_DEP_RE.source, 'g');
-      while ((depMatch = re.exec(testsContent)) !== null) {
-        const pkg = depMatch[1];
-        const ver = depMatch[3] || '';
-        if (pkg) apps.push(this.makeApplication(pkg, ver, 'dev', PYPI_PM, 'tests_require'));
+      for (const [pkg, ver] of this.extractSetupPyDeps(testsMatch[1])) {
+        apps.push(this.makeApplication(pkg, ver, 'dev', PYPI_PM, 'tests_require'));
       }
     }
 
     // setup_requires = [...] → build
-    const setupMatch = /setup_requires\s*=\s*\[(.*?)\]/s.exec(content);
+    const setupMatch = SETUP_REQUIRES_RE.exec(content);
     if (setupMatch) {
-      const setupContent = setupMatch[1];
-      let depMatch: RegExpExecArray | null;
-      const re = new RegExp(SETUP_DEP_RE.source, 'g');
-      while ((depMatch = re.exec(setupContent)) !== null) {
-        const pkg = depMatch[1];
-        const ver = depMatch[3] || '';
-        if (pkg) apps.push(this.makeApplication(pkg, ver, 'build', PYPI_PM, 'setup_requires'));
+      for (const [pkg, ver] of this.extractSetupPyDeps(setupMatch[1])) {
+        apps.push(this.makeApplication(pkg, ver, 'build', PYPI_PM, 'setup_requires'));
       }
     }
 
     result.dependencies = apps;
     return result;
+  }
+
+  /** Extract [name, version] pairs from the quoted strings of a setup.py list body. */
+  private extractSetupPyDeps(listBody: string): Array<[string, string]> {
+    const deps: Array<[string, string]> = [];
+    const re = new RegExp(SETUP_DEP_RE.source, 'g');
+    let depMatch: RegExpExecArray | null;
+    while ((depMatch = re.exec(listBody)) !== null) {
+      // Keep the first specifier clause; drop further clauses and env markers.
+      const ver = (depMatch[3] || '').split(/[,;]/)[0].trim();
+      deps.push([depMatch[1], ver]);
+    }
+    return deps;
   }
 
   // ── uv.lock ─────────────────────────────────────────────────────
@@ -595,7 +608,8 @@ export class PythonParser extends BaseParser {
 
   private parseCondaDep(depString: string): [string, string] {
     if (!depString) return ['', ''];
-    const s = depString.trim();
+    // Drop an explicit channel prefix ("conda-forge::numpy=1.26")
+    const s = depString.trim().replace(/^[^:\s]+::/, '');
 
     for (const sep of ['==', '>=', '<=', '!=', '=', '>', '<']) {
       if (s.includes(sep)) {
