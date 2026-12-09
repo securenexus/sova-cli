@@ -4,7 +4,7 @@
  */
 
 /** SOVA version — single source of truth. Update here only. */
-export const SOVA_VERSION = '1.2.0';
+export const SOVA_VERSION = '1.3.0';
 
 const GIT_HASH_RE = /^[0-9a-f]{7,40}$/i;
 

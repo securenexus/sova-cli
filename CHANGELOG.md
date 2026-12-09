@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 1.3.0 — 2026-12-10
+
+### Fixed
+
+- Direct and transitive dependencies are told apart reliably. A project could scan as
+  all-direct (974 direct, 0 transitive for one that declares 27).
+- One lockfile per JavaScript project folder. When a folder holds several (a leftover
+  `pnpm-lock.yaml` beside a current `package-lock.json`), the scanner keeps the one
+  `package.json`'s `packageManager` names, else the one whose top-level dependencies best
+  match `package.json`, newest on a tie, and warns about the rest. Previously all were
+  merged, mixing a stale dependency tree into the manifest.
+- `pnpm-lock.yaml` now records parent → child edges: `importers` for the project's own
+  dependencies, `snapshots` (v9) or `packages` (v6–v8) for each package's. Scoped keys with
+  a peer suffix are split at the right `@`, and the project's `devDependencies` are
+  dev-scoped.
+- `yarn.lock` now records parent → child edges, each dependency spec resolved to the entry
+  that satisfies it.
+- `go.mod` requirements marked `// indirect` carry `rawScope: "indirect"` instead of being
+  reported like direct ones.
+
+### Changed
+
+- The post-scan message and README point at https://allclear.securenexus.io.
+
 ## 1.2.0 — 2026-12-03
 
 ### Security

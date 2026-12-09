@@ -16,7 +16,7 @@ import { theme, ok, fail } from './cli/theme.js';
 import { CliUsageError, parseProgram, type CommandSpec, type OptionValues, type ProgramSpec } from './cli/args.js';
 
 /** The allClear app, where users upload the manifest (SOVA → New scan). */
-const APP_URL = 'https://app.securenexus.io';
+const APP_URL = 'https://allclear.securenexus.io';
 const APP_HOST = new URL(APP_URL).host;
 
 // ── Brand banner ──────────────────────────────────────────────────
