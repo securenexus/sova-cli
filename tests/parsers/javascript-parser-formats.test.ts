@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { JavaScriptParser } from '../../src/parsers/javascript-parser.js';
+import { cleanPnpmVersion, JavaScriptParser, splitPnpmKey } from '../../src/parsers/javascript-parser.js';
 
 const parser = new JavaScriptParser();
 const tmp = mkdtempSync(join(tmpdir(), 'sova-js-fmt-'));
@@ -94,6 +94,36 @@ describe('JavaScriptParser — bower.json', () => {
   });
 });
 
+describe('JavaScriptParser — yarn.lock edges', () => {
+  it('resolves each dependency spec to the entry that satisfies it, and the root from package.json', async () => {
+    const dir = join(tmp, 'yarn-graph');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'app', version: '2.0.0', dependencies: { express: '^4.18.0' }, devDependencies: { '@types/node': '^20.0.0' } }));
+    writeFileSync(join(dir, 'yarn.lock'), [
+      '# yarn lockfile v1',
+      '',
+      '"@types/node@^20.0.0":',
+      '  version "20.5.0"',
+      '',
+      'express@^4.18.0:',
+      '  version "4.18.2"',
+      '  dependencies:',
+      '    body-parser "1.20.1"',
+      '    "@scope/x" "^1.0.0"',
+      '',
+      'body-parser@1.20.1:',
+      '  version "1.20.1"',
+      '',
+      '"@scope/x@^1.0.0", "@scope/x@^1.2.0":',
+      '  version "1.3.0"',
+      '',
+    ].join('\n'));
+    const r = await parser.parse('javascript', join(dir, 'yarn.lock'));
+    expect(r.additionalDependencies['app_:_2.0.0']).toEqual(['express_:_4.18.2', '@types/node_:_20.5.0']);
+    expect(r.additionalDependencies['express_:_4.18.2']).toEqual(['body-parser_:_1.20.1', '@scope/x_:_1.3.0']);
+  });
+});
+
 describe('JavaScriptParser — pnpm-lock.yaml', () => {
   it('reads the v6+ packages map', async () => {
     const body = [
@@ -139,6 +169,56 @@ describe('JavaScriptParser — pnpm-lock.yaml', () => {
     expect(names).toContain('express');
     expect(names).toContain('vitest');
     expect(r.dependencies.find(d => d.name === 'vitest')?.version).toBe('2.0.5');
+  });
+
+  it('records who pulls in whom: the project root from importers, packages from snapshots (v9)', async () => {
+    const dir = join(tmp, 'pnpm-v9-graph');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'site', version: '1.0.0' }));
+    const body = [
+      "lockfileVersion: '9.0'",
+      'importers:',
+      '  .:',
+      '    dependencies:',
+      '      next:',
+      '        specifier: ^16.0.0',
+      '        version: 16.0.0(react@19.0.0)',
+      '    devDependencies:',
+      '      vitest:',
+      '        specifier: ^2.0.0',
+      '        version: 2.0.5',
+      'packages:',
+      '  next@16.0.0:',
+      '    resolution: {integrity: sha512-a}',
+      '  react@19.0.0:',
+      '    resolution: {integrity: sha512-b}',
+      '  \'@next/env@16.0.0\':',
+      '    resolution: {integrity: sha512-c}',
+      '  vitest@2.0.5:',
+      '    resolution: {integrity: sha512-d}',
+      'snapshots:',
+      '  next@16.0.0(react@19.0.0):',
+      '    dependencies:',
+      "      '@next/env': 16.0.0",
+      '      react: 19.0.0',
+      '  react@19.0.0: {}',
+      "  '@next/env@16.0.0': {}",
+      '  vitest@2.0.5: {}',
+    ].join('\n');
+    writeFileSync(join(dir, 'pnpm-lock.yaml'), body);
+    const r = await parser.parse('javascript', join(dir, 'pnpm-lock.yaml'));
+    expect(r.additionalDependencies['site_:_1.0.0']).toEqual(['next_:_16.0.0', 'vitest_:_2.0.5']);
+    expect(r.additionalDependencies['next_:_16.0.0']).toEqual(['@next/env_:_16.0.0', 'react_:_19.0.0']);
+    expect(r.dependencies.find(d => d.name === 'vitest')?.scope).toBe('dev');
+    expect(r.dependencies.find(d => d.name === 'next')?.scope).toBe('runtime');
+  });
+
+  it('splits scoped keys with peer suffixes at the right @', () => {
+    expect(splitPnpmKey('@radix-ui/react-slot@1.1.1(@types/react@19.2.14)(react@19.2.0)')).toEqual({ name: '@radix-ui/react-slot', version: '1.1.1' });
+    expect(splitPnpmKey('/react-dom@18.2.0_react@18.2.0')).toEqual({ name: 'react-dom', version: '18.2.0' });
+    expect(splitPnpmKey('/@types/node@20.5.0')).toEqual({ name: '@types/node', version: '20.5.0' });
+    expect(splitPnpmKey('no-version')).toBeNull();
+    expect(cleanPnpmVersion('link:../lib')).toBe('');
   });
 
   it('returns an empty result when the YAML is malformed', async () => {

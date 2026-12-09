@@ -20,7 +20,7 @@ sova scan --path .
 
 ## What it does
 
-SOVA scans your project's package manifests and lock files to produce a structured `sova-manifest.json`. It extracts direct and transitive dependencies per language, builds a dependency graph from lock files, and detects supply chain security signals — all without ever reading your source code. Upload the manifest in the [allClear app](https://app.securenexus.io) (SOVA → New scan) to generate a full SBOM and vulnerability report.
+SOVA scans your project's package manifests and lock files to produce a structured `sova-manifest.json`. It extracts direct and transitive dependencies per language, builds a dependency graph from lock files, and detects supply chain security signals — all without ever reading your source code. Upload the manifest in the [allClear app](https://allclear.securenexus.io) (SOVA → New scan) to generate a full SBOM and vulnerability report.
 
 Run `sova` (no arguments) for interactive guided mode, or `sova scan --help` for all CLI options.
 

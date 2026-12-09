@@ -305,7 +305,72 @@ export class JavaScriptParser extends BaseParser {
     }
 
     result.dependencies = apps;
+    result.additionalDependencies = this.extractYarnGraph(content, filePath);
     return result;
+  }
+
+  /**
+   * yarn.lock v1's edges. Every entry names the specs it satisfies ("lodash@^4.17.0", …) and its
+   * resolved version, and lists its own dependencies by spec, so each child resolves exactly. The
+   * project root's are package.json's specs, resolved the same way.
+   */
+  private extractYarnGraph(content: string, filePath: string): Record<string, string[]> {
+    const graph: Record<string, string[]> = lookupTable();
+    const specToVersion: Record<string, string> = lookupTable();
+    const entries: { name: string; version: string; deps: [string, string][] }[] = [];
+    let current: { specs: string[]; name: string; version: string; deps: [string, string][] } | null = null;
+    let inDeps = false;
+    const flush = () => {
+      if (current?.version) {
+        for (const spec of current.specs) specToVersion[spec] = current.version;
+        entries.push(current);
+      }
+    };
+    for (const line of content.split('\n')) {
+      if (!line.trim() || line.startsWith('#')) continue;
+      if (!line.startsWith(' ') && line.endsWith(':')) {
+        flush();
+        const specs = line.slice(0, -1).split(',').map((x) => x.trim().replace(/"/g, '')).filter(Boolean);
+        const first = specs[0] ?? '';
+        const at = first.startsWith('@') ? first.indexOf('@', 1) : first.indexOf('@');
+        current = at > 0 ? { specs, name: first.slice(0, at), version: '', deps: [] } : null;
+        inDeps = false;
+        continue;
+      }
+      if (!current) continue;
+      if (/^ {2}\S/.test(line)) {
+        const v = line.match(/^ {2}version\s+"([^"]+)"/);
+        if (v) current.version = v[1]!;
+        inDeps = /^ {2}(dependencies|optionalDependencies):\s*$/.test(line);
+        continue;
+      }
+      if (inDeps) {
+        const d = line.match(/^ {4}"?([^"\s]+)"?\s+"?([^"]*?)"?\s*$/);
+        if (d) current.deps.push([d[1]!, d[2]!]);
+      }
+    }
+    flush();
+
+    for (const e of entries) {
+      const children = e.deps.flatMap(([n, range]) => {
+        const v = specToVersion[`${n}@${range}`];
+        return v ? [this.generateKey(n, v)] : [];
+      });
+      if (children.length) graph[this.generateKey(e.name, e.version)] = children;
+    }
+
+    const pkgJson = readJsonSafe(join(dirname(filePath), 'package.json')) as Record<string, unknown> | null;
+    const rootName = String(pkgJson?.['name'] || '');
+    if (rootName) {
+      const direct = ['dependencies', 'devDependencies', 'optionalDependencies'].flatMap((section) =>
+        Object.entries((pkgJson?.[section] as Record<string, string>) ?? {}).flatMap(([n, range]) => {
+          const v = specToVersion[`${n}@${range}`];
+          return v ? [this.generateKey(n, v)] : [];
+        }),
+      );
+      if (direct.length) graph[this.generateKey(rootName, String(pkgJson?.['version'] || ''))] = direct;
+    }
+    return graph;
   }
 
   // ── bower.json ──────────────────────────────────────────────────
@@ -360,30 +425,10 @@ export class JavaScriptParser extends BaseParser {
     // Handle pnpm v6+ format with 'packages' key
     const packages = pnpmContent['packages'] as Record<string, unknown> | undefined;
     if (packages && typeof packages === 'object') {
-      for (let [pkgPath, _pkgInfo] of Object.entries(packages)) {
-        // Remove leading /
-        if (pkgPath.startsWith('/')) pkgPath = pkgPath.slice(1);
-
-        let packageName: string;
-        let version: string;
-
-        // Handle scoped packages: @types/node@20.0.0
-        if (pkgPath.startsWith('@')) {
-          const atIdx = pkgPath.lastIndexOf('@');
-          if (atIdx <= 0) continue;
-          packageName = pkgPath.substring(0, atIdx);
-          version = pkgPath.substring(atIdx + 1);
-        } else {
-          const parts = pkgPath.split('@', 2);
-          if (parts.length < 2) continue;
-          packageName = parts[0];
-          version = parts[1];
-        }
-
-        // Clean version: remove peer dep suffixes ("_@types+node@20.0.0")
-        if (version.includes('_')) version = version.split('_')[0];
-        version = version.replace(/[()]/g, '');
-
+      for (const pkgPath of Object.keys(packages)) {
+        const parsed = splitPnpmKey(pkgPath);
+        if (!parsed) continue;
+        const { name: packageName, version } = parsed;
         if (this.isValidDependency(packageName, version)) {
           const key = this.generateKey(packageName, version);
           if (!seen.has(key)) {
@@ -393,6 +438,13 @@ export class JavaScriptParser extends BaseParser {
         }
       }
     }
+
+    // Who pulls in whom. Without this every package arrives with no parent and the backend
+    // cannot tell direct from transitive.
+    result.additionalDependencies = this.extractPnpmGraph(pnpmContent, filePath);
+    // The project's own devDependencies are dev-scoped, as package.json would say.
+    const devDirect = new Set(this.pnpmImporterDeps(pnpmContent, ['devDependencies']).map(([n, v]) => this.generateKey(n, v)));
+    for (const app of apps) if (devDirect.has(app.key)) app.scope = 'dev';
 
     // Handle older pnpm format with direct dependency sections
     if (!packages) {
@@ -425,6 +477,61 @@ export class JavaScriptParser extends BaseParser {
     return result;
   }
 
+  /**
+   * pnpm's root importer ('.' in importers:, or the top-level sections of a single-project v6
+   * lockfile): [name, resolved version] for each of the given sections.
+   */
+  private pnpmImporterDeps(content: Record<string, unknown>, sections: string[]): [string, string][] {
+    const importers = content['importers'] as Record<string, Record<string, unknown>> | undefined;
+    const root = (importers && typeof importers === 'object' ? importers['.'] : undefined) ?? content;
+    const out: [string, string][] = [];
+    for (const section of sections) {
+      const deps = root?.[section] as Record<string, unknown> | undefined;
+      if (!deps || typeof deps !== 'object') continue;
+      for (const [name, info] of Object.entries(deps)) {
+        const raw = typeof info === 'string' ? info : String((info as Record<string, unknown> | null)?.['version'] ?? '');
+        const version = cleanPnpmVersion(raw);
+        if (version) out.push([name, version]);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The lockfile's edges, keyed like every other parser: the project root (package.json beside
+   * the lockfile) → its direct dependencies, and each package → the packages it depends on, from
+   * snapshots: (v9) or packages: (v6–v8).
+   */
+  private extractPnpmGraph(content: Record<string, unknown>, filePath: string): Record<string, string[]> {
+    const graph: Record<string, string[]> = lookupTable();
+    const pkgJson = readJsonSafe(join(dirname(filePath), 'package.json')) as Record<string, unknown> | null;
+    const rootName = String(pkgJson?.['name'] || '');
+    if (rootName) {
+      const direct = this.pnpmImporterDeps(content, ['dependencies', 'devDependencies', 'optionalDependencies']);
+      if (direct.length) graph[this.generateKey(rootName, String(pkgJson?.['version'] || ''))] = direct.map(([n, v]) => this.generateKey(n, v));
+    }
+    const source = (content['snapshots'] ?? content['packages']) as Record<string, Record<string, unknown> | null> | undefined;
+    if (!source || typeof source !== 'object') return graph;
+    for (const [key, info] of Object.entries(source)) {
+      const parent = splitPnpmKey(key);
+      if (!parent || !info || typeof info !== 'object') continue;
+      const children: string[] = [];
+      for (const section of ['dependencies', 'optionalDependencies']) {
+        const deps = info[section] as Record<string, unknown> | undefined;
+        if (!deps || typeof deps !== 'object') continue;
+        for (const [name, version] of Object.entries(deps)) {
+          const v = cleanPnpmVersion(String(version));
+          if (v) children.push(this.generateKey(name, v));
+        }
+      }
+      if (children.length) {
+        const parentKey = this.generateKey(parent.name, parent.version);
+        graph[parentKey] = Array.from(new Set([...(graph[parentKey] ?? []), ...children]));
+      }
+    }
+    return graph;
+  }
+
   // ── bun.lockb fallback ──────────────────────────────────────────
 
   private parseBunFallback(filePath: string): ParsedResult {
@@ -436,4 +543,25 @@ export class JavaScriptParser extends BaseParser {
     }
     return this.createEmptyResult(filePath, 'bun');
   }
+}
+
+/**
+ * A pnpm package key → name and version: "/@types/node@20.5.0", "next@16.0.0(react@19.0.0)" (v9
+ * peer suffix), "/react-dom@18.2.0_react@18.2.0" (v5 peer suffix). The suffix is cut before the
+ * name/version split, so a scoped peer inside it can't be mistaken for the version's "@".
+ */
+export function splitPnpmKey(key: string): { name: string; version: string } | null {
+  let k = key.startsWith('/') ? key.slice(1) : key;
+  k = k.split('(')[0];
+  const at = k.startsWith('@') ? k.indexOf('@', 1) : k.indexOf('@');
+  if (at <= 0) return null;
+  const version = cleanPnpmVersion(k.slice(at + 1));
+  return version ? { name: k.slice(0, at), version } : null;
+}
+
+/** "1.2.3(react@19)" / "1.2.3_react@18" → "1.2.3"; workspace and file links → "". */
+export function cleanPnpmVersion(raw: string): string {
+  const v = raw.split('(')[0].split('_')[0].trim();
+  if (!v || v.startsWith('link:') || v.startsWith('file:') || v.startsWith('workspace:')) return '';
+  return v;
 }

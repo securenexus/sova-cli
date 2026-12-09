@@ -116,3 +116,29 @@ describeV2('GoParser v2 — Application emission', () => {
     }
   });
 });
+
+describe('GoParser — indirect modules', () => {
+  it('marks go.mod "// indirect" requirements so they are not counted as direct', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const dir = mkdtempSync(join(tmpdir(), 'sova-go-indirect-'));
+    writeFileSync(join(dir, 'go.mod'), [
+      'module example.com/app',
+      '',
+      'go 1.22',
+      '',
+      'require (',
+      '\tgithub.com/gin-gonic/gin v1.9.1',
+      '\tgolang.org/x/net v0.17.0 // indirect',
+      ')',
+      '',
+      'require github.com/pkg/errors v0.9.1 // indirect',
+    ].join('\n'));
+    const r = await parser.parse('go', join(dir, 'go.mod'));
+    const scope = (n: string) => r.dependencies.find(d => d.name === n)?.rawScope;
+    expect(scope('github.com/gin-gonic/gin')).toBeUndefined();
+    expect(scope('golang.org/x/net')).toBe('indirect');
+    expect(scope('github.com/pkg/errors')).toBe('indirect');
+  });
+});

@@ -7,6 +7,7 @@
 import { resolve, relative, basename } from 'node:path';
 import { SOVA_VERSION } from './utils/version.js';
 import { discoverFiles } from './scanner/file-discovery.js';
+import { chooseJsLockfiles } from './scanner/lockfile-choice.js';
 import { getParser } from './parsers/parser-registry.js';
 import { isLockFile, detectPackageManager } from './config/package-manager-mappings.js';
 import { SecuritySignalDetector } from './security/signal-detector.js';
@@ -99,6 +100,19 @@ export async function scanProject(options: ScanOptions): Promise<SovaManifest> {
 
   if (options.verbose) {
     console.log(`  Found ${discovery.totalFiles} files across ${discovery.languagesDetected.length} languages`);
+  }
+
+  // One lockfile per JavaScript project folder: a leftover one (pnpm-lock.yaml beside a current
+  // package-lock.json) would merge a different, stale dependency tree into the scan.
+  if (discovery.files['javascript']) {
+    const choice = chooseJsLockfiles(discovery.files['javascript']);
+    discovery.files['javascript'] = choice.keep;
+    for (const s of choice.skipped) {
+      console.warn(
+        `  Ignoring ${relative(rootDir, s.file)}: using ${basename(s.kept)} instead, because ${s.reason}. ` +
+          'Delete the unused lockfile to silence this.',
+      );
+    }
   }
 
   // Step 2: Parse each file

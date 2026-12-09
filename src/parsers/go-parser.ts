@@ -68,11 +68,12 @@ export class GoParser extends BaseParser {
 
       // Single-line require: require github.com/pkg/errors v0.9.1
       if (line.startsWith('require ') && !line.includes('(')) {
-        const parts = line.replace('require ', '').trim().split(/\s+/);
+        const indirect = /\/\/\s*indirect\s*$/.test(line);
+        const parts = line.replace('require ', '').replace(/\/\/\s*indirect\s*$/, '').trim().split(/\s+/);
         if (parts.length >= 2) {
           const mod = parts[0];
           const version = this.cleanGoVersion(parts[1]);
-          apps.push(this.makeApplication(mod, version, 'runtime', 'go'));
+          apps.push(this.makeApplication(mod, version, 'runtime', 'go', indirect ? 'indirect' : undefined));
         }
         continue;
       }
@@ -81,7 +82,9 @@ export class GoParser extends BaseParser {
       if (inRequireBlock) {
         if (!line || line.startsWith('//')) continue;
 
-        // Strip // indirect comment
+        // "// indirect": Go records it so builds are reproducible, but the module isn't imported
+        // by this project, only by one of its dependencies. Marked so it isn't counted as direct.
+        const indirect = /\/\/\s*indirect\s*$/.test(line);
         const stripped = line.replace(/\/\/\s*indirect\s*$/, '').trim();
         if (!stripped) continue;
 
@@ -89,7 +92,7 @@ export class GoParser extends BaseParser {
         if (parts.length >= 2) {
           const mod = parts[0];
           const version = this.cleanGoVersion(parts[1]);
-          apps.push(this.makeApplication(mod, version, 'runtime', 'go'));
+          apps.push(this.makeApplication(mod, version, 'runtime', 'go', indirect ? 'indirect' : undefined));
         }
       }
     }
